@@ -285,7 +285,13 @@ export const deleteThread = createServerFn({ method: "POST" })
 
 export const shareAnswer = createServerFn({ method: "POST" })
   .middleware([requireUser])
-  .validator(z.object({ thread_id: z.string(), message_id: z.string() }))
+  .validator(
+    z.object({
+      thread_id: z.string(),
+      message_id: z.string(),
+      expires_days: z.number().int().min(0).max(365).optional(),
+    }),
+  )
   .handler(async ({ data, context }) => {
     const base44 = context.getBase44();
     const messages = asList(
@@ -301,6 +307,10 @@ export const shareAnswer = createServerFn({ method: "POST" })
 
     const slug = crypto.randomUUID().replace(/-/g, "").slice(0, 10);
     const catalog = asList(await base44.entities.ModelCatalog.list({ limit: 1 }))[0];
+    // 0 days means the link never expires; anything else sets a hard stop.
+    const expiresAt = data.expires_days
+      ? new Date(Date.now() + data.expires_days * 86_400_000).toISOString()
+      : "";
     await base44.entities.SharedAnswer.create({
       slug,
       question,
@@ -308,8 +318,10 @@ export const shareAnswer = createServerFn({ method: "POST" })
       sources: answer.sources ?? [],
       follow_ups: answer.follow_ups ?? [],
       model_name: resolveModel(normalizeModels(catalog?.models ?? []), answer.model_id).name,
+      expires_at: expiresAt,
+      revoked: false,
     });
-    return { slug };
+    return { slug, expires_at: expiresAt };
   });
 
 export const listModels = createServerFn({ method: "GET" }).handler(async ({ context }) => {
@@ -329,7 +341,36 @@ export const getShared = createServerFn({ method: "GET" })
     const matches = asList(
       await context.getBase44().entities.SharedAnswer.filter({ slug: data.slug }, { limit: 1 }),
     );
-    return matches[0] ?? null;
+    const record = matches[0] ?? null;
+    if (!record || record.revoked) return null;
+    if (record.expires_at && new Date(record.expires_at).getTime() < Date.now()) return null;
+    return record;
+  });
+
+export const listSharedLinks = createServerFn({ method: "GET" })
+  .middleware([requireUser])
+  .handler(async ({ context }) =>
+    asList(
+      await context.getBase44().entities.SharedAnswer.filter(
+        { created_by_id: context.user.id },
+        { sort: "-created_date", limit: 40 },
+      ),
+    ).map((link) => ({
+      id: link.id,
+      slug: link.slug,
+      question: link.question,
+      created_date: link.created_date,
+      expires_at: link.expires_at ?? "",
+      revoked: link.revoked ?? false,
+    })),
+  );
+
+export const revokeSharedLink = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({ id: z.string() }))
+  .handler(async ({ data, context }) => {
+    await context.getBase44().entities.SharedAnswer.update(data.id, { revoked: true });
+    return { ok: true };
   });
 
 const FOCUS_IDS = ["web", "academic", "writing", "deep", "swarm"];
@@ -893,4 +934,217 @@ export const deleteMemory = createServerFn({ method: "POST" })
         if (error?.status !== 404) throw error;
       });
     return { ok: true };
+  });
+
+// ---- Workspace backup: everything a workspace holds, minus provider keys ----
+
+const BACKUP_FIELDS = {
+  projects: ["name", "description", "instructions", "visibility"],
+  skills: ["name", "description", "instructions", "visibility"],
+  agents: [
+    "name",
+    "description",
+    "instructions",
+    "model_id",
+    "focus_mode",
+    "super_agent",
+    "skill_ids",
+    "visibility",
+  ],
+  threads: [
+    "title",
+    "preview",
+    "model_id",
+    "agent_id",
+    "project_id",
+    "auto_route",
+    "focus_mode",
+    "message_count",
+    "parent_thread_id",
+    "branch_from_message_id",
+  ],
+  project_files: ["project_id", "name", "chars", "chunk_count", "visibility"],
+  messages: [
+    "thread_id",
+    "role",
+    "content",
+    "model_id",
+    "model_name",
+    "focus_mode",
+    "sources",
+    "follow_ups",
+    "tokens_in",
+    "tokens_out",
+    "cost",
+    "routing_reason",
+  ],
+  knowledge_chunks: ["project_id", "file_id", "file_name", "seq", "text", "visibility"],
+  memories: ["text", "project_id", "visibility"],
+  assets: ["title", "kind", "content", "source", "source_id", "agent_name"],
+  deliverables: ["agent_id", "agent_name", "task", "title", "content", "status", "steps", "sources"],
+  arena_votes: [
+    "prompt",
+    "model_a_id",
+    "model_a_name",
+    "answer_a",
+    "model_b_id",
+    "model_b_name",
+    "answer_b",
+    "cost_a",
+    "cost_b",
+    "winner",
+  ],
+  usage_logs: ["model_id", "mode", "label", "tokens_in", "tokens_out", "cost"],
+};
+
+const BACKUP_ENTITIES = {
+  projects: "Project",
+  skills: "Skill",
+  agents: "Agent",
+  threads: "Thread",
+  project_files: "ProjectFile",
+  messages: "Message",
+  knowledge_chunks: "KnowledgeChunk",
+  memories: "Memory",
+  assets: "Asset",
+  deliverables: "Deliverable",
+  arena_votes: "ArenaVote",
+  usage_logs: "UsageLog",
+};
+
+/** One restorable file of chats, projects, knowledge, memory, agents and votes. */
+export const exportWorkspace = createServerFn({ method: "GET" })
+  .middleware([requireUser])
+  .handler(async ({ context }) => {
+    const base44 = context.getBase44();
+    const collections = {};
+
+    for (const [key, fields] of Object.entries(BACKUP_FIELDS)) {
+      const items = asList(
+        await base44.entities[BACKUP_ENTITIES[key]].list({ sort: "created_date", limit: 1000 }),
+      );
+      collections[key] = items.map((item) => {
+        const row = { source_id: item.id };
+        for (const field of fields) {
+          if (item[field] !== undefined && item[field] !== null) row[field] = item[field];
+        }
+        return row;
+      });
+    }
+
+    const total = Object.values(collections).reduce((sum, rows) => sum + rows.length, 0);
+    return { app: "byok", version: 1, exported_at: new Date().toISOString(), total, collections };
+  });
+
+/** Adds a backup back on top of the current workspace; nothing is deleted. */
+export const restoreWorkspace = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(
+    z.object({
+      collections: z.record(z.string(), z.array(z.record(z.string(), z.any())).max(2000)),
+    }),
+  )
+  .handler(async ({ data, context }) => {
+    const base44 = context.getBase44();
+    const source = data.collections ?? {};
+    const rowsOf = (key) =>
+      (Array.isArray(source[key]) ? source[key] : []).filter((row) => row && typeof row === "object");
+
+    const total = Object.keys(BACKUP_FIELDS).reduce((sum, key) => sum + rowsOf(key).length, 0);
+    if (!total) throw new Error("That file has no workspace data in it.");
+    if (total > 8000) throw new Error("That backup is too large to restore in one go.");
+
+    const maps = { projects: {}, skills: {}, agents: {}, threads: {}, project_files: {} };
+    const counts = {};
+
+    const clean = (key, row, remap = {}) => {
+      const payload = {};
+      for (const field of BACKUP_FIELDS[key]) {
+        const value = row[field];
+        if (value === undefined || value === null) continue;
+        const mapped = remap[field] ? remap[field](value) : value;
+        if (mapped === undefined) continue;
+        payload[field] = mapped;
+      }
+      return payload;
+    };
+
+    const createEach = async (key, remap, needs) => {
+      let created = 0;
+      for (const row of rowsOf(key)) {
+        const payload = clean(key, row, remap);
+        if (!needs.every((field) => payload[field] !== undefined)) continue;
+        try {
+          const record = await base44.entities[BACKUP_ENTITIES[key]].create(payload);
+          if (row.source_id) maps[key][row.source_id] = record.id;
+          created += 1;
+        } catch {
+          // One unusable row must not stop the rest of the restore.
+        }
+      }
+      counts[key] = created;
+    };
+
+    const createBulk = async (key, remap, needs) => {
+      const payloads = rowsOf(key)
+        .map((row) => clean(key, row, remap))
+        .filter((payload) => needs.every((field) => payload[field] !== undefined));
+      let created = 0;
+      for (let index = 0; index < payloads.length; index += 200) {
+        const slice = payloads.slice(index, index + 200);
+        try {
+          await base44.entities[BACKUP_ENTITIES[key]].bulkCreate(slice);
+          created += slice.length;
+        } catch {
+          // Keep going: the rest of the backup is still worth restoring.
+        }
+      }
+      counts[key] = created;
+    };
+
+    await createEach("projects", {}, ["name"]);
+    await createEach("skills", {}, ["name", "instructions"]);
+    await createEach(
+      "agents",
+      {
+        skill_ids: (value) =>
+          Array.isArray(value) ? value.map((id) => maps.skills[id]).filter(Boolean) : [],
+      },
+      ["name", "instructions"],
+    );
+    await createEach(
+      "threads",
+      {
+        project_id: (value) => maps.projects[value],
+        agent_id: (value) => maps.agents[value],
+        parent_thread_id: (value) => maps.threads[value],
+        branch_from_message_id: () => undefined,
+      },
+      ["title"],
+    );
+    await createEach(
+      "project_files",
+      { project_id: (value) => maps.projects[value] },
+      ["project_id", "name"],
+    );
+    await createBulk("messages", { thread_id: (value) => maps.threads[value] }, [
+      "thread_id",
+      "role",
+      "content",
+    ]);
+    await createBulk(
+      "knowledge_chunks",
+      {
+        project_id: (value) => maps.projects[value],
+        file_id: (value) => maps.project_files[value],
+      },
+      ["project_id", "file_id", "text"],
+    );
+    await createBulk("memories", { project_id: (value) => maps.projects[value] }, ["text"]);
+    await createBulk("assets", {}, ["title", "content"]);
+    await createBulk("deliverables", { agent_id: (value) => maps.agents[value] }, ["task", "status"]);
+    await createBulk("arena_votes", {}, ["prompt", "model_a_id", "model_b_id"]);
+    await createBulk("usage_logs", {}, ["cost"]);
+
+    return { counts, total: Object.values(counts).reduce((sum, value) => sum + value, 0) };
   });

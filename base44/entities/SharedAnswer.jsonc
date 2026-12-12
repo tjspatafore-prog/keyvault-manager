@@ -39,6 +39,13 @@
       "items": {
         "type": "string"
       }
+    },
+    "expires_at": {
+      "type": "string"
+    },
+    "revoked": {
+      "type": "boolean",
+      "default": false
     }
   },
   "required": [

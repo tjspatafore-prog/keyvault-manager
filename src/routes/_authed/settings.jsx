@@ -9,6 +9,8 @@ import BudgetCard from "@/components/app/BudgetCard";
 import ModelCatalogCard from "@/components/app/ModelCatalogCard";
 import WorkspaceCard from "@/components/app/WorkspaceCard";
 import RedactionCard from "@/components/settings/RedactionCard";
+import SharedLinksCard from "@/components/settings/SharedLinksCard";
+import BackupCard from "@/components/settings/BackupCard";
 import { useKeys } from "@/hooks/useKeys";
 import { deleteKey, saveKey, testProviderKey } from "@/lib/server-fns";
 import { PROVIDERS } from "@/lib/models";
@@ -47,6 +49,8 @@ function SettingsPage() {
         <WorkspaceCard />
         <RedactionCard />
         <BudgetCard />
+        <SharedLinksCard />
+        <BackupCard />
 
         <ModelCatalogCard />
 

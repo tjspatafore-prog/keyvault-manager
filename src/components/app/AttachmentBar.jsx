@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
 const ACCEPT =
-  ".txt,.md,.markdown,.csv,.tsv,.json,.jsonl,.html,.htm,.xml,.yml,.yaml,.log,.ini,.toml,.sql,.js,.jsx,.ts,.tsx,.py,.rb,.go,.rs,.java,.c,.h,.cpp,.cs,.sh,application/pdf,image/png,image/jpeg,image/webp,image/gif";
+  ".txt,.md,.markdown,.csv,.tsv,.json,.jsonl,.html,.htm,.xml,.yml,.yaml,.log,.ini,.toml,.sql,.js,.jsx,.ts,.tsx,.py,.rb,.go,.rs,.java,.c,.h,.cpp,.cs,.sh,.mp3,.m4a,.wav,.webm,.ogg,.oga,.flac,.mp4,application/pdf,image/png,image/jpeg,image/webp,image/gif,audio/*";
 const MAX_FILES = 5;
 const MAX_BYTES = 12 * 1024 * 1024;
 
@@ -50,7 +50,7 @@ export default function AttachmentBar({ files, onChange, disabled }) {
         type="button"
         onClick={() => inputRef.current?.click()}
         disabled={disabled || uploading}
-        title="Attach a document, spreadsheet, image or PDF"
+        title="Attach a document, image, PDF or audio recording"
         className="flex items-center gap-1 rounded-lg border border-transparent px-1.5 py-1 font-mono text-[11px] text-muted-foreground transition hover:border-border hover:text-foreground disabled:opacity-50"
       >
         {uploading ? <Loader2 className="size-3.5 animate-spin" /> : <Paperclip className="size-3.5" />}

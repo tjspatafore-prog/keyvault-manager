@@ -1,16 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, createFileRoute, notFound, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { Loader2, Share2 } from "lucide-react";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
 import BudgetStrip from "@/components/app/BudgetStrip";
 import Conversation from "@/components/app/Conversation";
 import SearchBar from "@/components/app/SearchBar";
 import ExportMenu from "@/components/export/ExportMenu";
+import ShareDialog from "@/components/share/ShareDialog";
 import { useAsk } from "@/hooks/useAsk";
 import { useModels } from "@/hooks/useModels";
-import { branchThread, getThread, saveAsset, shareAnswer } from "@/lib/server-fns";
+import { branchThread, getThread, saveAsset } from "@/lib/server-fns";
 import { AUTO_MODEL, DEFAULT_FOCUS, resolveModel } from "@/lib/models";
 
 export const Route = createFileRoute("/_authed/search/$threadId")({
@@ -32,7 +31,6 @@ function ThreadPage() {
   const [focus, setFocus] = useState(thread.focus_mode || DEFAULT_FOCUS);
   const [files, setFiles] = useState([]);
   const [assetIds, setAssetIds] = useState([]);
-  const [sharing, setSharing] = useState(false);
   const { messages, steps, streaming, error, ask } = useAsk({
     threadId: thread.id,
     initialMessages: saved,
@@ -84,23 +82,6 @@ function ThreadPage() {
     }
   };
 
-  const share = async () => {
-    const answer = [...messages]
-      .reverse()
-      .find((message) => message.role === "assistant" && message.id && !message.id.startsWith("pending"));
-    if (!answer) return;
-    setSharing(true);
-    try {
-      const { slug } = await shareAnswer({ data: { thread_id: thread.id, message_id: answer.id } });
-      await navigator.clipboard.writeText(`${window.location.origin}/share/${slug}`);
-      toast.success("Share link copied");
-    } catch (err) {
-      toast.error(err?.message || "Could not create a share link.");
-    } finally {
-      setSharing(false);
-    }
-  };
-
   const transcript = messages
     .filter((message) => message.content)
     .map((message) => `${message.role === "user" ? "## Question" : "## Answer"}\n\n${message.content}`)
@@ -131,16 +112,7 @@ function ThreadPage() {
             markdown={transcript ? `# ${thread.title}\n\n${transcript}` : ""}
             sources={lastSources}
           />
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={share}
-            disabled={sharing || streaming || !messages.some((message) => message.role === "assistant")}
-            className="shrink-0 gap-1.5"
-          >
-            {sharing ? <Loader2 className="size-3.5 animate-spin" /> : <Share2 className="size-3.5" />}
-            Share
-          </Button>
+          <ShareDialog threadId={thread.id} messages={messages} disabled={streaming} />
         </div>
       </div>
 

@@ -173,7 +173,7 @@ export const Route = createFileRoute("/api/chat")({
               send("thread", { threadId: thread.id });
 
               if (skipped.length) {
-                send("step", { text: `Skipped ${skipped.join(", ")} — that format isn't readable yet` });
+                send("step", { text: `Skipped ${skipped.join(", ")}` });
               }
 
               // Project knowledge and remembered facts travel with every prompt.
