@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import BudgetCard from "@/components/app/BudgetCard";
 import ModelCatalogCard from "@/components/app/ModelCatalogCard";
 import WorkspaceCard from "@/components/app/WorkspaceCard";
+import RedactionCard from "@/components/settings/RedactionCard";
 import { useKeys } from "@/hooks/useKeys";
 import { deleteKey, saveKey, testProviderKey } from "@/lib/server-fns";
 import { PROVIDERS } from "@/lib/models";
@@ -44,6 +45,7 @@ function SettingsPage() {
         </div>
 
         <WorkspaceCard />
+        <RedactionCard />
         <BudgetCard />
 
         <ModelCatalogCard />

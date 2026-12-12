@@ -11,6 +11,7 @@ import { costOf, estimateRun } from "@/lib/cost";
 import { budgetBlock, loadBudget, logUsage } from "@/lib/budget";
 import { routeModel } from "@/lib/router";
 import { streamWithFailover } from "@/lib/failover.server";
+import { createShield } from "@/lib/redact";
 
 const FOCUS_MODES = ["web", "academic", "writing", "deep", "swarm"];
 
@@ -70,6 +71,13 @@ export const Route = createFileRoute("/api/chat")({
               .map((message) => ({ role: message.role, content: message.content }));
           }
         }
+
+        // The redaction shield masks identifiers before anything reaches a provider.
+        const workspaceRecord = asList(await base44.entities.WorkspaceSetting.list({ limit: 1 }))[0];
+        const shield = workspaceRecord?.redaction ? createShield(workspaceRecord.redaction_terms ?? []) : null;
+        const safeHistory = shield
+          ? history.map((message) => ({ ...message, content: shield.mask(message.content) }))
+          : history;
 
         // A thread keeps its project, so follow-ups still read the same documents.
         const projectRefId = projectId ?? thread?.project_id ?? null;
@@ -207,9 +215,10 @@ export const Route = createFileRoute("/api/chat")({
                     : `Searching the web for “${query.slice(0, 64)}”`,
                 });
 
+                const searchQuery = shield ? shield.mask(query) : query;
                 const queries = deep
-                  ? [query, `${query} latest data and statistics`, `${query} expert analysis criticism`]
-                  : [query];
+                  ? [searchQuery, `${searchQuery} latest data and statistics`, `${searchQuery} expert analysis criticism`]
+                  : [searchQuery];
                 const found = unique((await Promise.all(queries.map((q) => searchWeb(q, focusMode)))).flat());
 
                 if (found.length) {
@@ -236,10 +245,16 @@ export const Route = createFileRoute("/api/chat")({
                 persona: agent ? { name: agent.name, instructions: agent.instructions } : null,
                 skills: skillBlock,
               });
-              const userContent = [projectBlock, attachBlock, sourceBlock, `QUESTION: ${query}`]
+              const rawUserContent = [projectBlock, attachBlock, sourceBlock, `QUESTION: ${query}`]
                 .filter(Boolean)
                 .join("\n\n---\n\n");
-              const turns = [...history, { role: "user", content: userContent, files }];
+              const userContent = shield ? shield.mask(rawUserContent) : rawUserContent;
+              if (shield && shield.total()) {
+                send("step", {
+                  text: `Shield masked ${shield.total()} identifier${shield.total() === 1 ? "" : "s"} before sending`,
+                });
+              }
+              const turns = [...safeHistory, { role: "user", content: userContent, files }];
 
               // Token accounting for this run: real counts where providers report them.
               const usage = { input: 0, output: 0 };
@@ -290,7 +305,7 @@ export const Route = createFileRoute("/api/chat")({
                   model,
                   system: synth.system,
                   turns: [
-                    ...history,
+                    ...safeHistory,
                     {
                       role: "user",
                       content: [projectBlock, attachBlock, synth.sourceBlock, synth.answersBlock, `QUESTION: ${query}`]
@@ -299,7 +314,7 @@ export const Route = createFileRoute("/api/chat")({
                       files,
                     },
                   ],
-                  onDelta: (delta) => send("delta", { delta }),
+                  onDelta: shield ? () => {} : (delta) => send("delta", { delta }),
                   onUsage: addUsage,
                   onNotice: (text) => send("step", { text }),
                 });
@@ -313,7 +328,7 @@ export const Route = createFileRoute("/api/chat")({
                   model,
                   system,
                   turns,
-                  onDelta: (delta) => send("delta", { delta }),
+                  onDelta: shield ? () => {} : (delta) => send("delta", { delta }),
                   onUsage: addUsage,
                   onNotice: (text) => send("step", { text }),
                 });
@@ -322,15 +337,17 @@ export const Route = createFileRoute("/api/chat")({
               }
 
               const { text, followUps } = splitFollowUps(raw);
+              const finalText = shield ? shield.restore(text) : text;
+              const finalFollowUps = shield ? followUps.map((item) => shield.restore(item)) : followUps;
               const tokensIn = usage.input || runEstimate.inputTokens;
-              const tokensOut = usage.output || Math.max(1, Math.round(text.length / 4));
+              const tokensOut = usage.output || Math.max(1, Math.round(finalText.length / 4));
               const cost = costOf(answeredBy, tokensIn, tokensOut);
               const saved = await base44.entities.Message.create({
                 thread_id: thread.id,
                 role: "assistant",
-                content: text,
+                content: finalText,
                 sources: allSources.map(({ content: _content, ...rest }) => rest),
-                follow_ups: followUps,
+                follow_ups: finalFollowUps,
                 model_id: answeredBy.id,
                 model_name: answeredBy.name,
                 focus_mode: focusMode,
@@ -340,7 +357,7 @@ export const Route = createFileRoute("/api/chat")({
                 routing_reason: routingReason ?? "",
               });
               await base44.entities.Thread.update(thread.id, {
-                preview: text.slice(0, 140),
+                preview: finalText.slice(0, 140),
                 model_id: model.id,
                 focus_mode: focusMode,
                 auto_route: wantsAuto,
@@ -358,8 +375,8 @@ export const Route = createFileRoute("/api/chat")({
               });
 
               send("done", {
-                text,
-                followUps,
+                text: finalText,
+                followUps: finalFollowUps,
                 threadId: thread.id,
                 messageId: saved.id,
                 model_name: answeredBy.name,

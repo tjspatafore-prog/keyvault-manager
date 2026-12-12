@@ -13,6 +13,7 @@ import {
   Sparkles,
   Swords,
   Trash2,
+  Upload,
 } from "lucide-react";
 import { formatDistanceToNowStrict } from "date-fns";
 import { Button } from "@/components/ui/button";
@@ -167,6 +168,14 @@ export default function ThreadRail({ threads = [], loading, onDelete, onNavigate
         >
           <Layers className="size-4" />
           Studio
+        </Link>
+        <Link
+          to="/import"
+          onClick={onNavigate}
+          className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-[12.5px] text-muted-foreground transition hover:bg-accent hover:text-foreground"
+        >
+          <Upload className="size-4" />
+          Import
         </Link>
         <Link
           to="/usage"

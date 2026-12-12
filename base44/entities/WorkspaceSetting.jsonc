@@ -20,6 +20,16 @@
     },
     "starter_role": {
       "type": "string"
+    },
+    "redaction": {
+      "type": "boolean",
+      "default": false
+    },
+    "redaction_terms": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
     }
   },
   "rls": {
@@ -35,5 +45,6 @@
     "delete": {
       "created_by_id": "{{user.id}}"
     }
-  }
+  },
+  "required": []
 }

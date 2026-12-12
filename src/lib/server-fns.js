@@ -155,6 +155,58 @@ export const saveArenaVote = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => context.getBase44().entities.ArenaVote.create(data));
 
+/** Rebuilds an imported ChatGPT or Claude history as threads with their messages in order. */
+export const importConversations = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(
+    z.object({
+      items: z
+        .array(
+          z.object({
+            title: z.string().trim().min(1).max(120),
+            messages: z
+              .array(
+                z.object({
+                  role: z.enum(["user", "assistant"]),
+                  content: z.string().min(1).max(12000),
+                }),
+              )
+              .min(1)
+              .max(200),
+          }),
+        )
+        .min(1)
+        .max(20),
+    }),
+  )
+  .handler(async ({ data, context }) => {
+    const base44 = context.getBase44();
+    let created = 0;
+    let messages = 0;
+
+    for (const item of data.items) {
+      const preview =
+        item.messages.find((message) => message.role === "assistant")?.content ?? item.messages[0].content;
+      const thread = await base44.entities.Thread.create({
+        title: item.title.slice(0, 90),
+        preview: preview.slice(0, 140),
+        message_count: item.messages.length,
+        focus_mode: "writing",
+      });
+      await base44.entities.Message.bulkCreate(
+        item.messages.map((message) => ({
+          thread_id: thread.id,
+          role: message.role,
+          content: message.content,
+        })),
+      );
+      created += 1;
+      messages += item.messages.length;
+    }
+
+    return { created, messages };
+  });
+
 export const deleteThread = createServerFn({ method: "POST" })
   .middleware([requireUser])
   .validator(z.object({ id: z.string() }))
@@ -392,6 +444,8 @@ export const saveWorkspace = createServerFn({ method: "POST" })
       storage_mode: z.enum(["local", "synced"]).optional(),
       setup_done: z.boolean().optional(),
       starter_role: z.string().max(30).optional(),
+      redaction: z.boolean().optional(),
+      redaction_terms: z.array(z.string().trim().min(1).max(60)).max(20).optional(),
     }),
   )
   .handler(async ({ data, context }) => {
