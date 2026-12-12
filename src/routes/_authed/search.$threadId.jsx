@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import BudgetStrip from "@/components/app/BudgetStrip";
 import Conversation from "@/components/app/Conversation";
 import SearchBar from "@/components/app/SearchBar";
+import ExportMenu from "@/components/export/ExportMenu";
 import { useAsk } from "@/hooks/useAsk";
 import { useModels } from "@/hooks/useModels";
 import { branchThread, getThread, shareAnswer } from "@/lib/server-fns";
@@ -80,6 +81,12 @@ function ThreadPage() {
     }
   };
 
+  const transcript = messages
+    .filter((message) => message.content)
+    .map((message) => `${message.role === "user" ? "## Question" : "## Answer"}\n\n${message.content}`)
+    .join("\n\n");
+  const lastSources = [...messages].reverse().find((message) => message.role === "assistant")?.sources ?? [];
+
   return (
     <div className="flex flex-1 flex-col overflow-hidden">
       <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border px-4 py-2.5">
@@ -98,16 +105,23 @@ function ThreadPage() {
             </Link>
           ) : null}
         </div>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={share}
-          disabled={sharing || streaming || !messages.some((message) => message.role === "assistant")}
-          className="shrink-0 gap-1.5"
-        >
-          {sharing ? <Loader2 className="size-3.5 animate-spin" /> : <Share2 className="size-3.5" />}
-          Share
-        </Button>
+        <div className="flex shrink-0 items-center gap-2">
+          <ExportMenu
+            title={thread.title}
+            markdown={transcript ? `# ${thread.title}\n\n${transcript}` : ""}
+            sources={lastSources}
+          />
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={share}
+            disabled={sharing || streaming || !messages.some((message) => message.role === "assistant")}
+            className="shrink-0 gap-1.5"
+          >
+            {sharing ? <Loader2 className="size-3.5 animate-spin" /> : <Share2 className="size-3.5" />}
+            Share
+          </Button>
+        </div>
       </div>
 
       <div ref={scrollRef} className="scrollbar-slim min-h-0 flex-1 overflow-y-auto">

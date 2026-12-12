@@ -5,6 +5,7 @@ import {
   Brain,
   Compass,
   FolderKanban,
+  Layers,
   LogOut,
   Plus,
   Search,
@@ -158,6 +159,14 @@ export default function ThreadRail({ threads = [], loading, onDelete, onNavigate
         >
           <Swords className="size-4" />
           Arena
+        </Link>
+        <Link
+          to="/studio"
+          onClick={onNavigate}
+          className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-[12.5px] text-muted-foreground transition hover:bg-accent hover:text-foreground"
+        >
+          <Layers className="size-4" />
+          Studio
         </Link>
         <Link
           to="/usage"

@@ -4,6 +4,7 @@ import { ArrowLeft, Loader2, Play, Sparkles, Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import Markdown from "@/components/app/Markdown";
+import ExportMenu from "@/components/export/ExportMenu";
 import { useAgentRun } from "@/hooks/useAgentRun";
 import { useModels } from "@/hooks/useModels";
 import { getAgent, listDeliverables, listSkills, stopDeliverable } from "@/lib/server-fns";
@@ -197,6 +198,16 @@ function AgentPage() {
                             ))}
                           </ul>
                         ) : null}
+                        <div className="mb-3 flex items-center justify-between gap-2">
+                          <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
+                            Deliverable
+                          </p>
+                          <ExportMenu
+                            title={item.title || item.task}
+                            markdown={item.content || ""}
+                            sources={item.sources ?? []}
+                          />
+                        </div>
                         <Markdown content={item.content || "No content was saved."} />
                         {item.sources?.length ? (
                           <div className="mt-4 border-t border-border pt-3">

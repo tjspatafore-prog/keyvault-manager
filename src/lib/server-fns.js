@@ -280,6 +280,12 @@ export const listDeliverables = createServerFn({ method: "GET" })
     ),
   );
 
+export const listAllDeliverables = createServerFn({ method: "GET" })
+  .middleware([requireUser])
+  .handler(async ({ context }) =>
+    asList(await context.getBase44().entities.Deliverable.list({ sort: "-created_date", limit: 40 })),
+  );
+
 const PHASE_STATUSES = ["planned", "building", "shipped"];
 
 export const listRoadmapState = createServerFn({ method: "GET" })
