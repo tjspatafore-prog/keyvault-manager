@@ -6,6 +6,7 @@ import { streamModel } from "@/lib/providers.server";
 import { readPages, searchWeb } from "@/lib/search.server";
 import { estimateRun } from "@/lib/cost";
 import { budgetBlock, loadBudget, logUsage } from "@/lib/budget";
+import { buildSkillBlock, skillIds } from "@/lib/skills";
 
 const asList = (result) => (Array.isArray(result) ? result : (result?.items ?? []));
 
@@ -29,6 +30,16 @@ export const Route = createFileRoute("/api/agent-run")({
         const base44 = context.getBase44();
         const agent = await base44.entities.Agent.get(agentId).catch(() => null);
         if (!agent) return Response.json({ error: "That agent no longer exists." }, { status: 404 });
+
+        // Attached skills become part of the agent's standing instructions.
+        const ids = skillIds(agent);
+        const skills = ids.length
+          ? asList(await base44.entities.Skill.filter({ id: { $in: ids } }, { limit: 12 }))
+          : [];
+        const skillBlock = buildSkillBlock(skills);
+        const agentForPrompt = skillBlock
+          ? { ...agent, instructions: [agent.instructions, skillBlock].filter(Boolean).join("\n\n") }
+          : agent;
 
         const catalogPage = await base44.entities.ModelCatalog.list({ limit: 1 }).catch(() => null);
         const models = normalizeModels(asList(catalogPage)[0]?.models ?? []);
@@ -58,10 +69,14 @@ export const Route = createFileRoute("/api/agent-run")({
             const send = (event, data) =>
               controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
 
+            // Checkpoints: every step is saved as it happens, so a refresh keeps the record.
             const steps = [];
-            const note = (label) => {
+            const note = async (label) => {
               steps.push({ label });
               send("step", { text: label });
+              if (deliverableId) {
+                await base44.entities.Deliverable.update(deliverableId, { steps }).catch(() => {});
+              }
             };
 
             const usage = { input: 0, output: 0 };
@@ -80,8 +95,8 @@ export const Route = createFileRoute("/api/agent-run")({
               });
               deliverableId = deliverable.id;
 
-              note("Planning the task");
-              const planPrompt = buildPlanPrompt({ agent, task });
+              await note("Planning the task");
+              const planPrompt = buildPlanPrompt({ agent: agentForPrompt, task });
               const planRaw = await streamModel({
                 provider: model.provider,
                 apiKey: keys[model.provider],
@@ -100,7 +115,7 @@ export const Route = createFileRoute("/api/agent-run")({
 
               let sources = [];
               if (focusMode !== "writing") {
-                note(`Researching ${queries.length} angle${queries.length === 1 ? "" : "s"}`);
+                await note(`Researching ${queries.length} angle${queries.length === 1 ? "" : "s"}`);
                 const found = (await Promise.all(queries.map((query) => searchWeb(query, focusMode)))).flat();
                 const seen = new Set();
                 const unique = found.filter((item) => {
@@ -110,19 +125,19 @@ export const Route = createFileRoute("/api/agent-run")({
                 });
 
                 if (unique.length) {
-                  note(`Reading ${Math.min(unique.length, 6)} sources`);
+                  await note(`Reading ${Math.min(unique.length, 6)} sources`);
                   sources = await readPages(unique, 6);
                   send(
                     "sources",
                     sources.map(({ content: _content, ...rest }) => rest),
                   );
                 } else {
-                  note("No live results — working from model knowledge");
+                  await note("No live results — working from model knowledge");
                 }
               }
 
-              note("Writing the deliverable");
-              const prompt = buildDeliverablePrompt({ agent, task, plan: queries, sources });
+              await note("Writing the deliverable");
+              const prompt = buildDeliverablePrompt({ agent: agentForPrompt, task, plan: queries, sources });
               const content = await streamModel({
                 provider: model.provider,
                 apiKey: keys[model.provider],

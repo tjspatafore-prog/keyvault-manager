@@ -34,6 +34,12 @@
     "super_agent": {
       "type": "boolean",
       "default": false
+    },
+    "skill_ids": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
     }
   },
   "required": [

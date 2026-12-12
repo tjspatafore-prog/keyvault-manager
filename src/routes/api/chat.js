@@ -6,6 +6,7 @@ import { streamModel } from "@/lib/providers.server";
 import { loadAttachments } from "@/lib/attachments.server";
 import { readPages, searchWeb } from "@/lib/search.server";
 import { buildKnowledgeBlock, buildMemoryBlock, rankChunks } from "@/lib/knowledge";
+import { buildSkillBlock, skillIds } from "@/lib/skills";
 import { costOf, estimateRun } from "@/lib/cost";
 import { budgetBlock, loadBudget, logUsage } from "@/lib/budget";
 import { routeModel } from "@/lib/router";
@@ -81,6 +82,12 @@ export const Route = createFileRoute("/api/chat")({
         const agent = agentRecordId
           ? await base44.entities.Agent.get(agentRecordId).catch(() => null)
           : null;
+        const agentSkillIds = skillIds(agent);
+        const agentSkillBlock = agentSkillIds.length
+          ? buildSkillBlock(
+              asList(await base44.entities.Skill.filter({ id: { $in: agentSkillIds } }, { limit: 12 })),
+            )
+          : "";
         const focusMode = FOCUS_MODES.includes(body.focusMode)
           ? body.focusMode
           : (agent?.focus_mode ?? "web");
@@ -222,7 +229,12 @@ export const Route = createFileRoute("/api/chat")({
                 focusMode,
                 sources,
                 attached: texts,
-                persona: agent ? { name: agent.name, instructions: agent.instructions } : null,
+                persona: agent
+                  ? {
+                      name: agent.name,
+                      instructions: [agent.instructions, agentSkillBlock].filter(Boolean).join("\n\n"),
+                    }
+                  : null,
               });
               const userContent = [projectBlock, attachBlock, sourceBlock, `QUESTION: ${query}`]
                 .filter(Boolean)

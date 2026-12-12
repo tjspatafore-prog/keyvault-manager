@@ -6,7 +6,7 @@ import { Textarea } from "@/components/ui/textarea";
 import Markdown from "@/components/app/Markdown";
 import { useAgentRun } from "@/hooks/useAgentRun";
 import { useModels } from "@/hooks/useModels";
-import { getAgent, listDeliverables } from "@/lib/server-fns";
+import { getAgent, listDeliverables, listSkills, stopDeliverable } from "@/lib/server-fns";
 import { FOCUS_MODES, resolveModel } from "@/lib/models";
 
 export const Route = createFileRoute("/_authed/agents/$agentId")({
@@ -14,15 +14,19 @@ export const Route = createFileRoute("/_authed/agents/$agentId")({
   loader: async ({ params }) => {
     const agent = await getAgent({ data: { id: params.agentId } });
     if (!agent) throw notFound();
-    const deliverables = await listDeliverables({ data: { agent_id: params.agentId } });
-    return { agent, deliverables };
+    const [deliverables, allSkills] = await Promise.all([
+      listDeliverables({ data: { agent_id: params.agentId } }),
+      listSkills(),
+    ]);
+    const attached = Array.isArray(agent.skill_ids) ? agent.skill_ids : [];
+    return { agent, deliverables, skills: allSkills.filter((skill) => attached.includes(skill.id)) };
   },
   head: ({ loaderData }) => ({ meta: [{ title: loaderData?.agent?.name ?? "Agent" }] }),
   component: AgentPage,
 });
 
 function AgentPage() {
-  const { agent, deliverables } = Route.useLoaderData();
+  const { agent, deliverables, skills } = Route.useLoaderData();
   const router = useRouter();
   const { models } = useModels();
   const { steps, stream, running, error, run } = useAgentRun();
@@ -64,6 +68,18 @@ function AgentPage() {
             <p className="mt-2 font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
               {model.name} · {focus?.label ?? "Web"}
             </p>
+            {skills.length ? (
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {skills.map((skill) => (
+                  <span
+                    key={skill.id}
+                    className="rounded-lg border border-border bg-secondary/40 px-2 py-0.5 font-mono text-[9.5px] uppercase tracking-[0.1em] text-foreground/80"
+                  >
+                    {skill.name}
+                  </span>
+                ))}
+              </div>
+            ) : null}
           </div>
           <Button asChild size="sm" variant="secondary" className="gap-1.5">
             <Link to="/" search={{ agent: agent.id }}>
@@ -150,6 +166,37 @@ function AgentPage() {
                     </button>
                     {open ? (
                       <div className="border-t border-border px-4 py-4">
+                        {item.status === "running" ? (
+                          <div className="mb-3 rounded-lg border border-border bg-background/60 px-3 py-2">
+                            <p className="text-[11.5px] leading-relaxed text-muted-foreground">
+                              This run stopped when its tab closed. The steps it finished are saved below.
+                            </p>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="mt-2 h-7 rounded-lg text-[11.5px]"
+                              onClick={async () => {
+                                await stopDeliverable({ data: { id: item.id } });
+                                await router.invalidate();
+                              }}
+                            >
+                              Mark as stopped
+                            </Button>
+                          </div>
+                        ) : null}
+                        {item.steps?.length ? (
+                          <ul className="mb-3 space-y-1">
+                            {item.steps.map((step, index) => (
+                              <li
+                                key={`${step.label}-${index}`}
+                                className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground"
+                              >
+                                <Sparkles className="size-3 text-primary/70" />
+                                {step.label}
+                              </li>
+                            ))}
+                          </ul>
+                        ) : null}
                         <Markdown content={item.content || "No content was saved."} />
                         {item.sources?.length ? (
                           <div className="mt-4 border-t border-border pt-3">

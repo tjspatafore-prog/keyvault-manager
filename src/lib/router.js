@@ -10,13 +10,17 @@ const LIGHT_NAME = /mini|flash|nano|lite|small/i;
  * shown next to the answer.
  */
 export function routeModel(models, keys = {}, focus = "web") {
-  const list = (models ?? []).filter(
+  const usable = (models ?? []).filter(
     (model) =>
       keys?.[model.provider] &&
       typeof model.inputPrice === "number" &&
       typeof model.outputPrice === "number",
   );
-  if (!list.length) return null;
+  if (!usable.length) return null;
+
+  // An OpenRouter key covers the whole catalog, so Auto stays on OpenRouter while it exists.
+  const viaOpenRouter = usable.filter((model) => model.provider === "openrouter");
+  const list = viaOpenRouter.length ? viaOpenRouter : usable;
 
   const capable = HEAVY.has(focus)
     ? list.filter((model) => !LIGHT_NAME.test(`${model.name} ${model.tag}`) && model.outputPrice >= 2)
@@ -26,9 +30,10 @@ export function routeModel(models, keys = {}, focus = "web") {
   const price = (model) => estimateRun(model, { mode: focus }).exact ?? Infinity;
   const pick = [...pool].sort((a, b) => price(a) - price(b))[0];
   const label = (MODE_LABEL[focus] ?? focus).toLowerCase();
+  const source = pick.provider === "openrouter" ? "OpenRouter " : "";
 
   return {
     model: pick,
-    reason: `Auto · cheapest model that can hold a ${label} run (${formatUsd(price(pick))} est)`,
+    reason: `Auto · cheapest ${source}model that can hold a ${label} run (${formatUsd(price(pick))} est)`,
   };
 }

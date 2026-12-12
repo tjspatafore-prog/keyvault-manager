@@ -147,6 +147,7 @@ const AgentInput = z.object({
   model_id: z.string().optional(),
   focus_mode: z.enum(FOCUS_IDS).optional(),
   super_agent: z.boolean().optional(),
+  skill_ids: z.array(z.string()).max(12).optional(),
 });
 
 export const listAgents = createServerFn({ method: "GET" })
@@ -503,6 +504,49 @@ export const saveMemory = createServerFn({ method: "POST" })
       text: data.text,
       ...(data.project_id ? { project_id: data.project_id } : {}),
     });
+  });
+
+export const listSkills = createServerFn({ method: "GET" })
+  .middleware([requireUser])
+  .handler(async ({ context }) =>
+    asList(await context.getBase44().entities.Skill.list({ sort: "-updated_date", limit: 50 })),
+  );
+
+export const saveSkill = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(
+    z.object({
+      id: z.string().optional(),
+      name: z.string().trim().min(1).max(60),
+      description: z.string().trim().max(240).optional(),
+      instructions: z.string().trim().min(20).max(8000),
+    }),
+  )
+  .handler(async ({ data: { id, ...patch }, context }) => {
+    const base44 = context.getBase44();
+    if (id) return base44.entities.Skill.update(id, patch);
+    return base44.entities.Skill.create(patch);
+  });
+
+export const deleteSkill = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({ id: z.string() }))
+  .handler(async ({ data, context }) => {
+    await context
+      .getBase44()
+      .entities.Skill.delete(data.id)
+      .catch((error) => {
+        if (error?.status !== 404) throw error;
+      });
+    return { ok: true };
+  });
+
+export const stopDeliverable = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({ id: z.string() }))
+  .handler(async ({ data, context }) => {
+    await context.getBase44().entities.Deliverable.update(data.id, { status: "failed" });
+    return { ok: true };
   });
 
 export const deleteMemory = createServerFn({ method: "POST" })

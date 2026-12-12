@@ -9,8 +9,9 @@ import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { FOCUS_MODES, PROVIDERS, defaultModelId } from "@/lib/models";
 import { saveAgent } from "@/lib/server-fns";
+import { cn } from "@/lib/utils";
 
-export default function AgentForm({ agent, models, onSaved, onCancel }) {
+export default function AgentForm({ agent, models, skills = [], onSaved, onCancel }) {
   const [form, setForm] = useState({
     name: agent?.name ?? "",
     description: agent?.description ?? "",
@@ -18,6 +19,7 @@ export default function AgentForm({ agent, models, onSaved, onCancel }) {
     model_id: agent?.model_id || defaultModelId(models),
     focus_mode: agent?.focus_mode ?? "web",
     super_agent: agent?.super_agent ?? false,
+    skill_ids: agent?.skill_ids ?? [],
   });
   const [saving, setSaving] = useState(false);
 
@@ -123,6 +125,40 @@ export default function AgentForm({ agent, models, onSaved, onCancel }) {
           <Switch checked={form.super_agent} onCheckedChange={(value) => set("super_agent", value)} />
         </div>
       </div>
+
+      {skills.length ? (
+        <div className="space-y-1.5">
+          <Label className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
+            Skills it follows
+          </Label>
+          <div className="flex flex-wrap gap-1.5">
+            {skills.map((skill) => {
+              const on = form.skill_ids.includes(skill.id);
+              return (
+                <button
+                  key={skill.id}
+                  type="button"
+                  title={skill.description || skill.name}
+                  onClick={() =>
+                    set(
+                      "skill_ids",
+                      on ? form.skill_ids.filter((id) => id !== skill.id) : [...form.skill_ids, skill.id],
+                    )
+                  }
+                  className={cn(
+                    "rounded-lg border px-2 py-1 font-mono text-[10.5px] uppercase tracking-[0.1em] transition",
+                    on
+                      ? "border-primary/40 bg-primary/10 text-primary"
+                      : "border-border text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {skill.name}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ) : null}
 
       <div className="flex items-center gap-2 pt-1">
         <Button type="submit" size="sm" disabled={saving} className="gap-1.5">

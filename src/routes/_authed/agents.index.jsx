@@ -5,17 +5,20 @@ import { Button } from "@/components/ui/button";
 import AgentCard from "@/components/app/AgentCard";
 import AgentForm from "@/components/app/AgentForm";
 import { useModels } from "@/hooks/useModels";
-import { deleteAgent, listAgents } from "@/lib/server-fns";
+import { deleteAgent, listAgents, listSkills } from "@/lib/server-fns";
 
 export const Route = createFileRoute("/_authed/agents/")({
   ssr: false,
-  loader: () => listAgents(),
+  loader: async () => {
+    const [agents, skills] = await Promise.all([listAgents(), listSkills()]);
+    return { agents, skills };
+  },
   head: () => ({ meta: [{ title: "Agents · BYOK" }] }),
   component: AgentsPage,
 });
 
 function AgentsPage() {
-  const agents = Route.useLoaderData();
+  const { agents, skills } = Route.useLoaderData();
   const router = useRouter();
   const { models } = useModels();
   const [editing, setEditing] = useState(null);
@@ -51,6 +54,7 @@ function AgentsPage() {
             <AgentForm
               agent={editing === "new" ? null : editing}
               models={models}
+              skills={skills}
               onSaved={saved}
               onCancel={() => setEditing(null)}
             />
