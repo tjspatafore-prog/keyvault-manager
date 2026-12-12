@@ -9,7 +9,24 @@ const SHAPE_RULES = `Formatting:
 - Keep it tight: aim for 150-350 words unless the question genuinely needs more.
 - End with a section titled exactly "### Related" containing 3 to 4 markdown bullets, each a self-contained follow-up question under 12 words, no numbering, no links.`;
 
-export function buildPrompt({ focusMode, sources }) {
+const DEEP_SHAPE_RULES = `Formatting:
+- Write a research brief in GitHub-flavoured markdown, starting straight with the finding (no preamble, no restating the question).
+- Open with a three or four sentence summary of what the evidence says, then "## What the sources show", "## Detail", "## Where they disagree" (only when they do) and "## Open questions".
+- Use as much room as the question deserves, up to about 1500 words. Add a markdown table whenever you compare options, figures or dates.
+- End with a section titled exactly "### Related" containing 3 to 4 markdown bullets, each a follow-up question under 12 words, no numbering, no links.`;
+
+function sourceBlockFor(sources, withSources) {
+  if (!withSources) return "";
+  return sources
+    .map((source, index) => {
+      const excerpt = source.content || source.snippet || "";
+      return `SOURCE [${index + 1}] — ${source.title} (${source.domain})\nURL: ${source.url}\nExcerpt: ${excerpt}`;
+    })
+    .join("\n\n");
+}
+
+export function buildPrompt({ focusMode, sources, attached = [] }) {
+  const deep = focusMode === "deep";
   const withSources = focusMode !== "writing" && sources.length > 0;
 
   const system = [
@@ -17,21 +34,53 @@ export function buildPrompt({ focusMode, sources }) {
     withSources
       ? "You are given web sources retrieved for this question. Ground your answer in them, and prefer their facts and figures over your own memory."
       : "No web sources are available for this question, so answer from your own knowledge and say so plainly when something may be outdated.",
+    attached.length
+      ? `The user attached ${attached.length === 1 ? "a file" : `${attached.length} files`} (${attached
+          .map((file) => file.name)
+          .join(", ")}). Their contents appear before the question; treat them as primary evidence for anything about the user's own material.`
+      : "",
+    CITATION_RULES,
+    deep ? DEEP_SHAPE_RULES : SHAPE_RULES,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+
+  return { system, sourceBlock: sourceBlockFor(sources, withSources) };
+}
+
+/** One independent member of a swarm: short, self-contained, no follow-up list. */
+export function buildWorkerPrompt({ focusMode, sources }) {
+  const withSources = focusMode !== "writing" && sources.length > 0;
+  const system = [
+    "You are one of several expert models answering the same question independently. Work alone, from your own reasoning.",
+    withSources
+      ? "Use the web sources below and cite them as [1], [2] …"
+      : "No web sources are available; rely on your own knowledge and flag uncertainty plainly.",
+    CITATION_RULES,
+    "Answer in at most 350 words of plain markdown. Start straight with the answer, take a clear position, and add no 'Related' section.",
+  ].join("\n\n");
+
+  return { system, sourceBlock: sourceBlockFor(sources, withSources) };
+}
+
+/** The lead answer that merges the swarm's independent attempts. */
+export function buildSynthesisPrompt({ sources, answers }) {
+  const withSources = sources.length > 0;
+  const system = [
+    "You are the lead researcher. Several models answered the same question independently, and you receive their answers.",
+    "Produce one definitive answer: keep what is correct and well supported, resolve disagreements explicitly by saying which reading the evidence favours, and drop anything unsupported or contradictory.",
+    withSources
+      ? "You also have the web sources; cite them with [1], [2] … as usual."
+      : "No web sources are available for this question; rely on the answers and your own knowledge.",
     CITATION_RULES,
     SHAPE_RULES,
   ].join("\n\n");
 
-  let sourceBlock = "";
-  if (withSources) {
-    sourceBlock = sources
-      .map((source, index) => {
-        const excerpt = source.content || source.snippet || "";
-        return `SOURCE [${index + 1}] — ${source.title} (${source.domain})\nURL: ${source.url}\nExcerpt: ${excerpt}`;
-      })
-      .join("\n\n");
-  }
+  const answersBlock = answers
+    .map((answer, index) => `ANSWER ${index + 1} (${answer.label}):\n${answer.answer}`)
+    .join("\n\n");
 
-  return { system, sourceBlock };
+  return { system, sourceBlock: sourceBlockFor(sources, withSources), answersBlock };
 }
 
 export function splitFollowUps(text) {

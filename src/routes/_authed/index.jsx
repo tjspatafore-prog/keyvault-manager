@@ -18,6 +18,7 @@ function HomePage() {
   const [query, setQuery] = useState("");
   const [pickedModel, setPickedModel] = useState(null);
   const [focus, setFocus] = useState(DEFAULT_FOCUS);
+  const [files, setFiles] = useState([]);
   const { models } = useModels();
   const modelId = pickedModel ?? defaultModelId(models);
   const { messages, steps, streaming, error, ask } = useAsk();
@@ -26,7 +27,8 @@ function HomePage() {
 
   const submit = async (text) => {
     setQuery("");
-    const result = await ask({ query: text, modelId, focusMode: focus });
+    const result = await ask({ query: text, modelId, focusMode: focus, attachments: files });
+    setFiles([]);
     if (result.ok && result.threadId) {
       queryClient.invalidateQueries({ queryKey: ["threads"] });
       router.navigate({ to: "/search/$threadId", params: { threadId: result.threadId } });
@@ -59,6 +61,8 @@ function HomePage() {
           onModelChange={setPickedModel}
           focus={focus}
           onFocusChange={setFocus}
+          attachments={files}
+          onAttachmentsChange={setFiles}
           busy={streaming}
         />
       </div>

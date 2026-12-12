@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { useKeys } from "@/hooks/useKeys";
 import { useModels } from "@/hooks/useModels";
 import { PROVIDERS, resolveModel } from "@/lib/models";
+import AttachmentBar from "./AttachmentBar";
 import FocusChips from "./FocusChips";
 import KeyStatusPill from "./KeyStatusPill";
 import ModelPicker from "./ModelPicker";
@@ -15,6 +16,8 @@ export default function SearchBar({
   onModelChange,
   focus,
   onFocusChange,
+  attachments = [],
+  onAttachmentsChange,
   busy,
 }) {
   const { keys } = useKeys();
@@ -31,6 +34,7 @@ export default function SearchBar({
   return (
     <div className="w-full">
       <div className="rounded-2xl border border-border bg-card/80 p-2 shadow-[0_24px_60px_-30px_rgba(0,0,0,0.9)] backdrop-blur-xl transition focus-within:border-primary/45 focus-within:shadow-[0_0_28px_hsl(var(--primary)/0.18)]">
+        <AttachmentBar files={attachments} onChange={onAttachmentsChange} disabled={busy} />
         <textarea
           rows={1}
           value={value}

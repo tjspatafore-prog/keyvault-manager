@@ -27,6 +27,7 @@ function ThreadPage() {
   const [query, setQuery] = useState("");
   const [pickedModel, setPickedModel] = useState(null);
   const [focus, setFocus] = useState(thread.focus_mode || DEFAULT_FOCUS);
+  const [files, setFiles] = useState([]);
   const [sharing, setSharing] = useState(false);
   const { messages, steps, streaming, error, ask } = useAsk({
     threadId: thread.id,
@@ -45,7 +46,8 @@ function ThreadPage() {
 
   const submit = async (text) => {
     setQuery("");
-    await ask({ query: text, modelId, focusMode: focus });
+    await ask({ query: text, modelId, focusMode: focus, attachments: files });
+    setFiles([]);
     queryClient.invalidateQueries({ queryKey: ["threads"] });
   };
 
@@ -106,6 +108,8 @@ function ThreadPage() {
           onModelChange={setPickedModel}
           focus={focus}
           onFocusChange={setFocus}
+          attachments={files}
+          onAttachmentsChange={setFiles}
           busy={streaming}
         />
       </div>

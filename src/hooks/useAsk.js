@@ -12,7 +12,7 @@ export function useAsk({ threadId: initialThreadId = null, initialMessages = [] 
   const [error, setError] = useState(null);
   const threadRef = useRef(initialThreadId);
 
-  const ask = useCallback(async ({ query, modelId, focusMode }) => {
+  const ask = useCallback(async ({ query, modelId, focusMode, attachments = [] }) => {
     setError(null);
     setSteps([]);
     setStreaming(true);
@@ -34,7 +34,7 @@ export function useAsk({ threadId: initialThreadId = null, initialMessages = [] 
           "Content-Type": "application/json",
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
-        body: JSON.stringify({ query, modelId, focusMode, threadId: threadRef.current }),
+        body: JSON.stringify({ query, modelId, focusMode, threadId: threadRef.current, attachments }),
       });
 
       if (!response.ok) {

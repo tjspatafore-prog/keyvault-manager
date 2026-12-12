@@ -29,6 +29,8 @@ export const FOCUS_MODES = [
   { id: "web", label: "Web", hint: "Search the live web" },
   { id: "academic", label: "Academic", hint: "Papers, preprints, studies" },
   { id: "writing", label: "Writing", hint: "No search, just the model" },
+  { id: "deep", label: "Deep research", hint: "Several search rounds, a long cited brief" },
+  { id: "swarm", label: "Swarm", hint: "Several models answer, then one merges them" },
 ];
 
 export const DEFAULT_MODEL = "gemini-2.5-flash";
@@ -73,6 +75,29 @@ export function resolveModel(models, id) {
   if (match) return match;
   const fallbackId = defaultModelId(list);
   return list.find((model) => model.id === fallbackId) || list[0];
+}
+
+/**
+ * The team a swarm runs: the chosen model plus up to two others whose providers
+ * have a saved key, preferring different providers for genuinely different takes.
+ */
+export function swarmModels(models, keys, chosen) {
+  const list = models?.length ? models : MODELS;
+  const others = list.filter((model) => model.id !== chosen.id && keys?.[model.provider]);
+  const team = [chosen];
+  const covered = new Set([chosen.provider]);
+
+  for (const model of others) {
+    if (team.length >= 3) break;
+    if (covered.has(model.provider)) continue;
+    team.push(model);
+    covered.add(model.provider);
+  }
+  for (const model of others) {
+    if (team.length >= 3) break;
+    if (!team.includes(model)) team.push(model);
+  }
+  return team;
 }
 
 /** "$2 in · $10 out" per 1M tokens, or "" when the price is unknown. */

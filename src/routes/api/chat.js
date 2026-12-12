@@ -1,11 +1,25 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { requireUserRoute } from "@/lib/auth-middleware";
-import { normalizeModels, PROVIDERS, resolveModel } from "@/lib/models";
-import { buildPrompt, splitFollowUps } from "@/lib/prompt.server";
+import { normalizeModels, PROVIDERS, resolveModel, swarmModels } from "@/lib/models";
+import { buildPrompt, buildSynthesisPrompt, buildWorkerPrompt, splitFollowUps } from "@/lib/prompt.server";
 import { streamModel } from "@/lib/providers.server";
+import { loadAttachments } from "@/lib/attachments.server";
 import { readPages, searchWeb } from "@/lib/search.server";
 
-const FOCUS_MODES = ["web", "academic", "writing"];
+const FOCUS_MODES = ["web", "academic", "writing", "deep", "swarm"];
+// Providers whose chat API accepts images and PDFs directly.
+const FILE_PROVIDERS = ["anthropic", "openai", "google"];
+
+const asList = (result) => (Array.isArray(result) ? result : (result?.items ?? []));
+
+const unique = (items) => {
+  const seen = new Set();
+  return items.filter((item) => {
+    if (!item?.url || seen.has(item.url)) return false;
+    seen.add(item.url);
+    return true;
+  });
+};
 
 export const Route = createFileRoute("/api/chat")({
   server: {
@@ -22,14 +36,29 @@ export const Route = createFileRoute("/api/chat")({
 
         const base44 = context.getBase44();
         const catalogPage = await base44.entities.ModelCatalog.list({ limit: 1 }).catch(() => null);
-        const catalogRecord = (Array.isArray(catalogPage) ? catalogPage : (catalogPage?.items ?? []))[0];
-        const model = resolveModel(normalizeModels(catalogRecord?.models ?? []), modelId);
+        const models = normalizeModels(asList(catalogPage)[0]?.models ?? []);
+        const model = resolveModel(models, modelId);
 
-        const keys = await base44.entities.ProviderKey.filter({ provider: model.provider });
-        const apiKey = keys[0]?.api_key;
-        if (!apiKey) {
+        const keyRecords = asList(await base44.entities.ProviderKey.list({ limit: 20 }));
+        const keys = Object.fromEntries(
+          keyRecords.filter((record) => record.api_key).map((record) => [record.provider, record.api_key]),
+        );
+        if (!keys[model.provider]) {
           return Response.json(
             { error: `Add your ${PROVIDERS[model.provider].label} API key in settings, then ask again.` },
+            { status: 400 },
+          );
+        }
+
+        const { texts, files, skipped } = await loadAttachments(
+          base44,
+          Array.isArray(body.attachments) ? body.attachments : [],
+        );
+        if (files.length && !FILE_PROVIDERS.includes(model.provider)) {
+          return Response.json(
+            {
+              error: `${model.name} can't read images or PDFs. Switch to Claude, GPT or Gemini, or attach a text file instead.`,
+            },
             { status: 400 },
           );
         }
@@ -43,12 +72,15 @@ export const Route = createFileRoute("/api/chat")({
               { thread_id: threadId },
               { sort: "created_date", limit: 40 },
             );
-            const messages = Array.isArray(result) ? result : (result?.items ?? []);
-            history = messages
+            history = asList(result)
               .slice(-16)
               .map((message) => ({ role: message.role, content: message.content }));
           }
         }
+
+        const attachBlock = texts
+          .map((file) => `ATTACHED FILE — ${file.name}\n${file.text}`)
+          .join("\n\n");
 
         const encoder = new TextEncoder();
         const stream = new ReadableStream({
@@ -75,13 +107,28 @@ export const Route = createFileRoute("/api/chat")({
               });
               send("thread", { threadId: thread.id });
 
+              if (skipped.length) {
+                send("step", { text: `Skipped ${skipped.join(", ")} — that format isn't readable yet` });
+              }
+
               let sources = [];
               if (focusMode !== "writing") {
-                send("step", { text: `Searching the web for “${query.slice(0, 64)}”` });
-                const found = await searchWeb(query, focusMode);
+                const deep = focusMode === "deep";
+                send("step", {
+                  text: deep
+                    ? `Researching “${query.slice(0, 56)}” from several angles`
+                    : `Searching the web for “${query.slice(0, 64)}”`,
+                });
+
+                const queries = deep
+                  ? [query, `${query} latest data and statistics`, `${query} expert analysis criticism`]
+                  : [query];
+                const found = unique((await Promise.all(queries.map((q) => searchWeb(q, focusMode)))).flat());
+
                 if (found.length) {
-                  send("step", { text: `Reading ${Math.min(found.length, 4)} of ${found.length} sources` });
-                  sources = await readPages(found, 4);
+                  const take = deep ? 8 : 4;
+                  send("step", { text: `Reading ${Math.min(found.length, take)} of ${found.length} sources` });
+                  sources = await readPages(found, take);
                   send(
                     "sources",
                     sources.map(({ content: _content, ...rest }) => rest),
@@ -91,25 +138,72 @@ export const Route = createFileRoute("/api/chat")({
                 }
               }
 
-              send("step", { text: `Writing the answer with ${model.name}` });
+              const { system, sourceBlock } = buildPrompt({ focusMode, sources, attached: texts });
+              const userContent = [attachBlock, sourceBlock, `QUESTION: ${query}`].filter(Boolean).join("\n\n---\n\n");
+              const turns = [...history, { role: "user", content: userContent, files }];
 
-              const { system, sourceBlock } = buildPrompt({ focusMode, sources });
-              const turns = [
-                ...history.map((message) => ({ role: message.role, content: message.content })),
-                {
-                  role: "user",
-                  content: sourceBlock ? `${sourceBlock}\n\n---\n\nQUESTION: ${query}` : query,
-                },
-              ];
+              let raw;
+              if (focusMode === "swarm") {
+                const team = swarmModels(models, keys, model);
+                send("step", {
+                  text: `Consulting ${team.length} model${team.length === 1 ? "" : "s"} in parallel`,
+                });
+                const worker = buildWorkerPrompt({ focusMode, sources });
 
-              const raw = await streamModel({
-                provider: model.provider,
-                apiKey,
-                apiModel: model.apiModel,
-                system,
-                turns,
-                onDelta: (delta) => send("delta", { delta }),
-              });
+                const settled = await Promise.all(
+                  team.map(async (member) => {
+                    try {
+                      const answer = await streamModel({
+                        provider: member.provider,
+                        apiKey: keys[member.provider],
+                        apiModel: member.apiModel,
+                        system: worker.system,
+                        turns: turns.map((turn) =>
+                          FILE_PROVIDERS.includes(member.provider) ? turn : { ...turn, files: [] },
+                        ),
+                        onDelta: () => {},
+                      });
+                      send("step", { text: `${member.name} finished` });
+                      return { label: member.name, answer };
+                    } catch {
+                      return null;
+                    }
+                  }),
+                );
+
+                const answers = settled.filter(Boolean);
+                if (!answers.length) throw new Error("Every model in the swarm failed. Check your keys and try again.");
+
+                send("step", { text: `Merging ${answers.length} answers with ${model.name}` });
+                const synth = buildSynthesisPrompt({ sources, answers });
+                raw = await streamModel({
+                  provider: model.provider,
+                  apiKey: keys[model.provider],
+                  apiModel: model.apiModel,
+                  system: synth.system,
+                  turns: [
+                    ...history,
+                    {
+                      role: "user",
+                      content: [attachBlock, synth.sourceBlock, synth.answersBlock, `QUESTION: ${query}`]
+                        .filter(Boolean)
+                        .join("\n\n---\n\n"),
+                      files,
+                    },
+                  ],
+                  onDelta: (delta) => send("delta", { delta }),
+                });
+              } else {
+                send("step", { text: `Writing the answer with ${model.name}` });
+                raw = await streamModel({
+                  provider: model.provider,
+                  apiKey: keys[model.provider],
+                  apiModel: model.apiModel,
+                  system,
+                  turns,
+                  onDelta: (delta) => send("delta", { delta }),
+                });
+              }
 
               const { text, followUps } = splitFollowUps(raw);
               const saved = await base44.entities.Message.create({

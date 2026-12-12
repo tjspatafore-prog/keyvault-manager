@@ -39,6 +39,38 @@ async function* ssePayloads(body) {
   }
 }
 
+// Attached files travel as native content parts so the provider reads them itself.
+function anthropicContent(turn) {
+  if (!turn.files?.length) return turn.content;
+  return [
+    { type: "text", text: turn.content },
+    ...turn.files.map((file) =>
+      file.mime === "application/pdf"
+        ? { type: "document", source: { type: "base64", media_type: "application/pdf", data: file.data } }
+        : { type: "image", source: { type: "base64", media_type: file.mime, data: file.data } },
+    ),
+  ];
+}
+
+function openaiContent(turn) {
+  if (!turn.files?.length) return turn.content;
+  return [
+    { type: "text", text: turn.content },
+    ...turn.files.map((file) =>
+      file.mime === "application/pdf"
+        ? { type: "file", file: { filename: file.name, file_data: `data:application/pdf;base64,${file.data}` } }
+        : { type: "image_url", image_url: { url: `data:${file.mime};base64,${file.data}` } },
+    ),
+  ];
+}
+
+function googleParts(turn) {
+  return [
+    { text: turn.content },
+    ...(turn.files ?? []).map((file) => ({ inlineData: { mimeType: file.mime, data: file.data } })),
+  ];
+}
+
 /**
  * Streams a completion from the provider that owns the user's key.
  * `onDelta` receives text fragments; the full text is returned when the stream ends.
@@ -63,7 +95,12 @@ export async function streamModel({ provider, apiKey, apiModel, system, turns, o
     };
     // Thinking is always on for the current Claude models, and thinking tokens count
     // against this budget, so it also has to leave room for the answer itself.
-    payload = { model: apiModel, stream: true, system, messages: turns };
+    payload = {
+      model: apiModel,
+      stream: true,
+      system,
+      messages: turns.map((turn) => ({ role: turn.role, content: anthropicContent(turn) })),
+    };
   } else if (provider === "google") {
     url = `https://generativelanguage.googleapis.com/v1beta/models/${apiModel}:streamGenerateContent?alt=sse&key=${encodeURIComponent(apiKey)}`;
     capKey = "maxOutputTokens";
@@ -71,7 +108,7 @@ export async function streamModel({ provider, apiKey, apiModel, system, turns, o
       systemInstruction: { parts: [{ text: system }] },
       contents: turns.map((t) => ({
         role: t.role === "assistant" ? "model" : "user",
-        parts: [{ text: t.content }],
+        parts: t.files?.length ? googleParts(t) : [{ text: t.content }],
       })),
       generationConfig: { temperature: 0.4 },
     };
@@ -84,7 +121,10 @@ export async function streamModel({ provider, apiKey, apiModel, system, turns, o
     payload = {
       model: apiModel,
       stream: true,
-      messages: [{ role: "system", content: system }, ...turns],
+      messages: [
+        { role: "system", content: system },
+        ...turns.map((turn) => ({ role: turn.role, content: openaiContent(turn) })),
+      ],
     };
   } else {
     url = COMPATIBLE[provider];
