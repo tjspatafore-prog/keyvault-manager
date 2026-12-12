@@ -1,0 +1,119 @@
+import { PROVIDERS } from "./models";
+
+const COMPATIBLE = {
+  openai: "https://api.openai.com/v1/chat/completions",
+  grok: "https://api.x.ai/v1/chat/completions",
+  kimi: "https://api.moonshot.ai/v1/chat/completions",
+  qwen: "https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions",
+};
+
+function friendlyError(provider, status, body) {
+  const label = PROVIDERS[provider]?.label ?? provider;
+  if (status === 401 || status === 403) return `${label} rejected that API key. Check it in settings.`;
+  if (status === 429) return `${label} is rate limiting this key. Wait a moment or pick another model.`;
+  if (status === 404) return `${label} doesn't offer that model for your key. Try a different model.`;
+  if (status === 400) return `${label} refused the request: ${body.slice(0, 180)}`;
+  return `${label} returned an error (${status}). ${body.slice(0, 140)}`;
+}
+
+async function* ssePayloads(body) {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let index;
+    while ((index = buffer.indexOf("\n\n")) !== -1) {
+      const chunk = buffer.slice(0, index);
+      buffer = buffer.slice(index + 2);
+      for (const line of chunk.split("\n")) {
+        const trimmed = line.trim();
+        if (!trimmed.startsWith("data:")) continue;
+        const payload = trimmed.slice(5).trim();
+        if (!payload || payload === "[DONE]") continue;
+        yield payload;
+      }
+    }
+  }
+}
+
+/**
+ * Streams a completion from the provider that owns the user's key.
+ * `onDelta` receives text fragments; the full text is returned when the stream ends.
+ */
+export async function streamModel({ provider, apiKey, apiModel, system, turns, onDelta }) {
+  let url;
+  let headers = { "Content-Type": "application/json" };
+  let payload;
+
+  if (provider === "anthropic") {
+    url = "https://api.anthropic.com/v1/messages";
+    headers = {
+      ...headers,
+      "x-api-key": apiKey,
+      "anthropic-version": "2023-06-01",
+    };
+    payload = { model: apiModel, max_tokens: 2000, stream: true, system, messages: turns };
+  } else if (provider === "google") {
+    url = `https://generativelanguage.googleapis.com/v1beta/models/${apiModel}:streamGenerateContent?alt=sse&key=${encodeURIComponent(apiKey)}`;
+    payload = {
+      systemInstruction: { parts: [{ text: system }] },
+      contents: turns.map((t) => ({
+        role: t.role === "assistant" ? "model" : "user",
+        parts: [{ text: t.content }],
+      })),
+      generationConfig: { temperature: 0.4, maxOutputTokens: 2400 },
+    };
+  } else {
+    url = COMPATIBLE[provider];
+    if (!url) throw new Error(`No endpoint configured for ${provider}.`);
+    headers = { ...headers, Authorization: `Bearer ${apiKey}` };
+    payload = {
+      model: apiModel,
+      stream: true,
+      temperature: 0.4,
+      max_tokens: 2400,
+      messages: [{ role: "system", content: system }, ...turns],
+    };
+  }
+
+  const res = await fetch(url, {
+    method: "POST",
+    headers,
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(120000),
+  });
+
+  if (!res.ok || !res.body) {
+    const body = await res.text().catch(() => "");
+    throw new Error(friendlyError(provider, res.status, body));
+  }
+
+  let full = "";
+  for await (const payloadText of ssePayloads(res.body)) {
+    let json;
+    try {
+      json = JSON.parse(payloadText);
+    } catch {
+      continue;
+    }
+    let delta = "";
+    if (provider === "anthropic") {
+      if (json.type === "content_block_delta") delta = json.delta?.text ?? "";
+      if (json.type === "error") throw new Error(friendlyError(provider, 400, json.error?.message ?? ""));
+    } else if (provider === "google") {
+      delta = (json.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? "").join("");
+    } else {
+      delta = json.choices?.[0]?.delta?.content ?? "";
+    }
+    if (delta) {
+      full += delta;
+      onDelta(delta);
+    }
+  }
+
+  if (!full.trim()) throw new Error("The model returned an empty answer. Try again or switch models.");
+  return full;
+}

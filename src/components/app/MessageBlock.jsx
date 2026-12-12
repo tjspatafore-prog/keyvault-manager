@@ -1,0 +1,33 @@
+import { useState } from "react";
+import FollowUps from "./FollowUps";
+import Markdown from "./Markdown";
+import SourcesPanel from "./SourcesPanel";
+import StreamSteps from "./StreamSteps";
+
+export default function MessageBlock({ message, steps, streaming, onFollowUp }) {
+  const [activeCite, setActiveCite] = useState(null);
+
+  if (message.role === "user") {
+    return (
+      <div className="flex justify-end">
+        <div className="max-w-[88%] rounded-2xl rounded-br-md border border-border bg-secondary/50 px-4 py-2.5 text-[14.5px] leading-relaxed text-foreground">
+          {message.content}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="rounded-2xl border border-border bg-card/50 p-4 shadow-[0_18px_50px_-40px_hsl(var(--primary)/0.45)] sm:p-5">
+      {streaming && !message.content ? <StreamSteps steps={steps} /> : null}
+      {message.content ? (
+        <Markdown content={message.content} onCite={setActiveCite} activeCite={activeCite} />
+      ) : null}
+      {streaming && message.content ? (
+        <span className="ml-0.5 inline-block h-4 w-[2px] animate-pulse bg-primary align-middle" />
+      ) : null}
+      <SourcesPanel sources={message.sources} active={activeCite} onSelect={setActiveCite} />
+      {!streaming ? <FollowUps items={message.follow_ups} onPick={onFollowUp} /> : null}
+    </div>
+  );
+}

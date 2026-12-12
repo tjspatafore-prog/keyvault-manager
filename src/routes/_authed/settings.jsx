@@ -1,0 +1,140 @@
+import { useState } from "react";
+import { createFileRoute } from "@tanstack/react-router";
+import { useQueryClient } from "@tanstack/react-query";
+import { ExternalLink, Loader2, Trash2 } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { useKeys } from "@/hooks/useKeys";
+import { deleteKey, saveKey } from "@/lib/server-fns";
+import { PROVIDERS } from "@/lib/models";
+import { cn } from "@/lib/utils";
+
+export const Route = createFileRoute("/_authed/settings")({
+  ssr: false,
+  head: () => ({ meta: [{ title: "API keys · BYOK" }] }),
+  component: SettingsPage,
+});
+
+function SettingsPage() {
+  const { keys, isLoading } = useKeys();
+
+  return (
+    <div className="scrollbar-slim flex-1 overflow-y-auto">
+      <div className="mx-auto w-full max-w-[720px] px-5 py-10">
+        <h1 className="font-display text-2xl font-semibold tracking-tight">API keys</h1>
+        <p className="mt-2 text-[14px] leading-relaxed text-muted-foreground">
+          There's no subscription here. Add your own provider key and questions go straight to that provider, billed
+          on your account. We only use a key to answer your requests.
+        </p>
+
+        <div className="mt-8 space-y-3">
+          {Object.entries(PROVIDERS).map(([id, provider]) => (
+            <KeyRow
+              key={id}
+              id={id}
+              provider={provider}
+              saved={keys.find((key) => key.provider === id)}
+              loading={isLoading}
+            />
+          ))}
+        </div>
+
+        <div className="mt-10 rounded-xl border border-border bg-card/50 p-4">
+          <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground">How keys are handled</p>
+          <ul className="mt-2 space-y-1.5 text-[12.5px] leading-relaxed text-muted-foreground">
+            <li>Stored on your account, not in the browser.</li>
+            <li>Read on the server only while answering your question.</li>
+            <li>Never shown back in full — just the last four characters.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function KeyRow({ id, provider, saved, loading }) {
+  const [value, setValue] = useState("");
+  const [busy, setBusy] = useState(false);
+  const queryClient = useQueryClient();
+
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ["keys"] });
+
+  const save = async () => {
+    setBusy(true);
+    try {
+      await saveKey({ data: { provider: id, api_key: value.trim() } });
+      setValue("");
+      await refresh();
+      toast.success(`${provider.label} key saved`);
+    } catch (err) {
+      toast.error(err?.message || "Could not save that key.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const remove = async () => {
+    setBusy(true);
+    try {
+      await deleteKey({ data: { provider: id } });
+      await refresh();
+      toast.success(`${provider.label} key removed`);
+    } catch (err) {
+      toast.error(err?.message || "Could not remove that key.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="rounded-xl border border-border bg-card/40 p-4">
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex items-center gap-2.5">
+          <span className={cn("size-2 rounded-full", provider.dot)} />
+          <div>
+            <p className="text-[13.5px] font-medium text-foreground">{provider.label}</p>
+            <p className="font-mono text-[10.5px] text-muted-foreground">
+              {loading ? "checking…" : saved ? `connected · ends in ${saved.last_four || "••••"}` : "not connected"}
+            </p>
+          </div>
+        </div>
+        <a
+          href={provider.docs}
+          target="_blank"
+          rel="noreferrer"
+          className="flex shrink-0 items-center gap-1 font-mono text-[10.5px] text-muted-foreground transition hover:text-primary"
+        >
+          Get a key
+          <ExternalLink className="size-3" />
+        </a>
+      </div>
+
+      <div className="mt-3 flex gap-2">
+        <Input
+          value={value}
+          onChange={(event) => setValue(event.target.value)}
+          type="password"
+          autoComplete="off"
+          placeholder={saved ? "Paste a new key to replace" : provider.keyHint}
+          className="font-mono text-[12.5px]"
+        />
+        <Button onClick={save} disabled={busy || value.trim().length < 12} className="shrink-0">
+          {busy ? <Loader2 className="size-4 animate-spin" /> : saved ? "Replace" : "Save"}
+        </Button>
+        {saved ? (
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={remove}
+            disabled={busy}
+            aria-label={`Remove ${provider.label} key`}
+            className="shrink-0 text-muted-foreground hover:text-destructive"
+          >
+            <Trash2 className="size-4" />
+          </Button>
+        ) : null}
+      </div>
+    </div>
+  );
+}

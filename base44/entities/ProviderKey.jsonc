@@ -1,0 +1,49 @@
+{
+  "name": "ProviderKey",
+  "type": "object",
+  "properties": {
+    "provider": {
+      "type": "string",
+      "enum": [
+        "google",
+        "openai",
+        "anthropic",
+        "grok",
+        "kimi",
+        "qwen"
+      ],
+      "enumColors": [
+        "blue",
+        "green",
+        "orange",
+        "gray",
+        "purple",
+        "yellow"
+      ]
+    },
+    "api_key": {
+      "type": "string"
+    },
+    "last_four": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "provider",
+    "api_key"
+  ],
+  "rls": {
+    "read": {
+      "created_by_id": "{{user.id}}"
+    },
+    "create": {
+      "created_by_id": "{{user.id}}"
+    },
+    "update": {
+      "created_by_id": "{{user.id}}"
+    },
+    "delete": {
+      "created_by_id": "{{user.id}}"
+    }
+  }
+}
