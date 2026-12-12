@@ -197,3 +197,25 @@ export const listDeliverables = createServerFn({ method: "GET" })
         .entities.Deliverable.filter({ agent_id: data.agent_id }, { sort: "-created_date", limit: 20 }),
     ),
   );
+
+const PHASE_STATUSES = ["planned", "building", "shipped"];
+
+export const listRoadmapState = createServerFn({ method: "GET" })
+  .middleware([requireUser])
+  .handler(async ({ context }) =>
+    asList(await context.getBase44().entities.RoadmapPhase.list({ limit: 50 })),
+  );
+
+export const setPhaseStatus = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({ slug: z.string().min(1).max(40), status: z.enum(PHASE_STATUSES) }))
+  .handler(async ({ data, context }) => {
+    const base44 = context.getBase44();
+    const existing = asList(await base44.entities.RoadmapPhase.filter({ slug: data.slug }, { limit: 1 }));
+    if (existing.length) {
+      await base44.entities.RoadmapPhase.update(existing[0].id, { status: data.status });
+    } else {
+      await base44.entities.RoadmapPhase.create({ slug: data.slug, status: data.status });
+    }
+    return { ok: true };
+  });
