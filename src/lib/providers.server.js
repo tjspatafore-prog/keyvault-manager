@@ -2,6 +2,7 @@ import { PROVIDERS } from "./models";
 
 const COMPATIBLE = {
   openai: "https://api.openai.com/v1/chat/completions",
+  openrouter: "https://openrouter.ai/api/v1/chat/completions",
   grok: "https://api.x.ai/v1/chat/completions",
   kimi: "https://api.moonshot.ai/v1/chat/completions",
   qwen: "https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions",
@@ -75,7 +76,7 @@ function googleParts(turn) {
  * Streams a completion from the provider that owns the user's key.
  * `onDelta` receives text fragments; the full text is returned when the stream ends.
  */
-export async function streamModel({ provider, apiKey, apiModel, system, turns, onDelta }) {
+export async function streamModel({ provider, apiKey, apiModel, system, turns, onDelta, onUsage }) {
   // The user pays with their own key, so the ceiling is high enough for a full
   // deep-research answer. A short answer still stops when the model is done.
   const OUTPUT_CAP = 65536;
@@ -121,6 +122,7 @@ export async function streamModel({ provider, apiKey, apiModel, system, turns, o
     payload = {
       model: apiModel,
       stream: true,
+      stream_options: { include_usage: true },
       messages: [
         { role: "system", content: system },
         ...turns.map((turn) => ({ role: turn.role, content: openaiContent(turn) })),
@@ -133,7 +135,7 @@ export async function streamModel({ provider, apiKey, apiModel, system, turns, o
     payload = {
       model: apiModel,
       stream: true,
-      temperature: 0.4,
+      ...(provider === "openrouter" ? { stream_options: { include_usage: true } } : { temperature: 0.4 }),
       messages: [{ role: "system", content: system }, ...turns],
     };
   }
@@ -167,7 +169,11 @@ export async function streamModel({ provider, apiKey, apiModel, system, turns, o
     throw new Error(friendlyError(provider, res.status, body));
   }
 
+  // Real token counts where the provider reports them; the caller falls back to
+  // an estimate when a stream carries no usage.
+  const usage = { input: null, output: null };
   let full = "";
+
   for await (const payloadText of ssePayloads(res.body)) {
     let json;
     try {
@@ -178,11 +184,21 @@ export async function streamModel({ provider, apiKey, apiModel, system, turns, o
     let delta = "";
     if (provider === "anthropic") {
       if (json.type === "content_block_delta") delta = json.delta?.text ?? "";
+      if (json.type === "message_start") usage.input = json.message?.usage?.input_tokens ?? usage.input;
+      if (json.type === "message_delta" && json.usage?.output_tokens) usage.output = json.usage.output_tokens;
       if (json.type === "error") throw new Error(friendlyError(provider, 400, json.error?.message ?? ""));
     } else if (provider === "google") {
       delta = (json.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? "").join("");
+      if (json.usageMetadata) {
+        usage.input = json.usageMetadata.promptTokenCount ?? usage.input;
+        usage.output = json.usageMetadata.candidatesTokenCount ?? usage.output;
+      }
     } else {
       delta = json.choices?.[0]?.delta?.content ?? "";
+      if (json.usage) {
+        usage.input = json.usage.prompt_tokens ?? usage.input;
+        usage.output = json.usage.completion_tokens ?? usage.output;
+      }
     }
     if (delta) {
       full += delta;
@@ -191,5 +207,6 @@ export async function streamModel({ provider, apiKey, apiModel, system, turns, o
   }
 
   if (!full.trim()) throw new Error("The model returned an empty answer. Try again or switch models.");
+  onUsage?.(usage);
   return full;
 }

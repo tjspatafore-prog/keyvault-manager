@@ -64,6 +64,12 @@ export const Route = createFileRoute("/api/agent-run")({
               send("step", { text: label });
             };
 
+            const usage = { input: 0, output: 0 };
+            const addUsage = (next) => {
+              usage.input += next?.input ?? 0;
+              usage.output += next?.output ?? 0;
+            };
+
             try {
               const deliverable = await base44.entities.Deliverable.create({
                 agent_id: agent.id,
@@ -83,6 +89,7 @@ export const Route = createFileRoute("/api/agent-run")({
                 system: planPrompt.system,
                 turns: [{ role: "user", content: planPrompt.user }],
                 onDelta: () => {},
+                onUsage: addUsage,
               });
               const plan = planRaw
                 .split("\n")
@@ -123,6 +130,7 @@ export const Route = createFileRoute("/api/agent-run")({
                 system: prompt.system,
                 turns: [{ role: "user", content: prompt.userBlock }],
                 onDelta: (delta) => send("delta", { delta }),
+                onUsage: addUsage,
               });
 
               const title = (content.match(/^#\s+(.+)$/m)?.[1] ?? task).slice(0, 120);
@@ -137,8 +145,8 @@ export const Route = createFileRoute("/api/agent-run")({
                 model,
                 mode: "task",
                 label: task.slice(0, 120),
-                inputTokens: runEstimate.inputTokens,
-                outputChars: content.length,
+                inputTokens: usage.input || runEstimate.inputTokens,
+                outputTokens: usage.output || Math.max(1, Math.round(content.length / 4)),
               });
 
               send("done", { id: deliverable.id, title });

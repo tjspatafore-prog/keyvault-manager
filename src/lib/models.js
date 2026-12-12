@@ -5,7 +5,14 @@ export const PROVIDERS = {
   grok: { label: "xAI Grok", keyHint: "xai-…", docs: "https://console.x.ai", dot: "bg-slate-300" },
   kimi: { label: "Moonshot Kimi", keyHint: "sk-…", docs: "https://platform.moonshot.ai/console/api-keys", dot: "bg-violet-400" },
   qwen: { label: "Alibaba Qwen", keyHint: "sk-…", docs: "https://bailian.console.alibabacloud.com", dot: "bg-amber-400" },
+  openrouter: { label: "OpenRouter", keyHint: "sk-or-…", docs: "https://openrouter.ai/keys", dot: "bg-fuchsia-400" },
 };
+
+// Providers whose chat API accepts images and PDFs directly.
+export const FILE_PROVIDERS = ["anthropic", "openai", "google"];
+
+// The composer value that asks the router to choose.
+export const AUTO_MODEL = "auto";
 
 // Fallback catalog. The weekly refresh replaces it with the live list and prices.
 export const MODELS = [
@@ -23,6 +30,9 @@ export const MODELS = [
   { id: "moonshot-v1-32k", name: "Moonshot 32k", provider: "kimi", apiModel: "moonshot-v1-32k", note: "Stable long-form answers", inputPrice: 1, outputPrice: 3 },
   { id: "qwen-max", name: "Qwen Max", provider: "qwen", apiModel: "qwen-max", note: "Alibaba's strongest general model", inputPrice: 1.6, outputPrice: 6.4 },
   { id: "qwen-plus", name: "Qwen Plus", provider: "qwen", apiModel: "qwen-plus", tag: "Fast", note: "Cheap and fast", inputPrice: 0.4, outputPrice: 1.2 },
+  { id: "or-claude-sonnet", name: "Claude Sonnet (OpenRouter)", provider: "openrouter", apiModel: "anthropic/claude-sonnet-4.5", tag: "Balanced", note: "Claude through one OpenRouter key", inputPrice: 3, outputPrice: 15 },
+  { id: "or-gemini-pro", name: "Gemini Pro (OpenRouter)", provider: "openrouter", apiModel: "google/gemini-2.5-pro", tag: "Deep", note: "Long reasoning through OpenRouter", inputPrice: 1.25, outputPrice: 10 },
+  { id: "or-deepseek", name: "DeepSeek Chat (OpenRouter)", provider: "openrouter", apiModel: "deepseek/deepseek-chat-v3.1", tag: "Cheap", note: "Very low cost, solid answers", inputPrice: 0.25, outputPrice: 1 },
 ];
 
 export const FOCUS_MODES = [
@@ -35,6 +45,8 @@ export const FOCUS_MODES = [
 
 export const DEFAULT_MODEL = "gemini-2.5-flash";
 export const DEFAULT_FOCUS = "web";
+
+export const MODE_LABEL = Object.fromEntries(FOCUS_MODES.map((mode) => [mode.id, mode.label]));
 
 const money = (value) =>
   Number.isInteger(value) ? String(value) : value.toFixed(2).replace(/0+$/, "").replace(/\.$/, "");

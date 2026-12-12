@@ -22,6 +22,9 @@
     "model_id": {
       "type": "string"
     },
+    "model_name": {
+      "type": "string"
+    },
     "focus_mode": {
       "type": "string"
     },
@@ -50,6 +53,18 @@
       "items": {
         "type": "string"
       }
+    },
+    "tokens_in": {
+      "type": "number"
+    },
+    "tokens_out": {
+      "type": "number"
+    },
+    "cost": {
+      "type": "number"
+    },
+    "routing_reason": {
+      "type": "string"
     }
   },
   "required": [

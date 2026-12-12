@@ -10,7 +10,7 @@ import SearchBar from "@/components/app/SearchBar";
 import { useAsk } from "@/hooks/useAsk";
 import { useModels } from "@/hooks/useModels";
 import { getThread, shareAnswer } from "@/lib/server-fns";
-import { defaultModelId, DEFAULT_FOCUS, resolveModel } from "@/lib/models";
+import { AUTO_MODEL, DEFAULT_FOCUS, resolveModel } from "@/lib/models";
 
 export const Route = createFileRoute("/_authed/search/$threadId")({
   ssr: false,
@@ -36,7 +36,7 @@ function ThreadPage() {
   });
   const queryClient = useQueryClient();
   const { models } = useModels();
-  const modelId = pickedModel ?? (thread.model_id ? resolveModel(models, thread.model_id).id : defaultModelId(models));
+  const modelId = pickedModel ?? (thread.auto_route ? AUTO_MODEL : resolveModel(models, thread.model_id ?? "").id);
   const scrollRef = useRef(null);
   const last = messages[messages.length - 1];
 

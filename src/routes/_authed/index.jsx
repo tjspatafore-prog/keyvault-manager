@@ -10,7 +10,7 @@ import { useAsk } from "@/hooks/useAsk";
 import { useModels } from "@/hooks/useModels";
 import { useWorkspace } from "@/hooks/useWorkspace";
 import { listAgents } from "@/lib/server-fns";
-import { defaultModelId, DEFAULT_FOCUS } from "@/lib/models";
+import { AUTO_MODEL, DEFAULT_FOCUS } from "@/lib/models";
 
 export const Route = createFileRoute("/_authed/")({
   ssr: false,
@@ -31,7 +31,7 @@ function HomePage() {
   const [files, setFiles] = useState([]);
   const { models } = useModels();
   const { workspace } = useWorkspace();
-  const modelId = pickedModel ?? defaultModelId(models);
+  const modelId = pickedModel ?? AUTO_MODEL;
   const { messages, steps, streaming, error, ask } = useAsk();
   const router = useRouter();
   const queryClient = useQueryClient();

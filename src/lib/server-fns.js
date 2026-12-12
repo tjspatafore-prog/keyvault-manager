@@ -236,6 +236,10 @@ const PROVIDER_TESTS = {
     url: () => "https://dashscope-intl.aliyuncs.com/compatible-mode/v1/models",
     headers: (key) => ({ Authorization: `Bearer ${key}` }),
   },
+  openrouter: {
+    url: () => "https://openrouter.ai/api/v1/models",
+    headers: (key) => ({ Authorization: `Bearer ${key}` }),
+  },
 };
 
 export const testProviderKey = createServerFn({ method: "POST" })
@@ -320,4 +324,49 @@ export const applyStarterPack = createServerFn({ method: "POST" })
     const base44 = context.getBase44();
     await base44.entities.Agent.bulkCreate(pack.map((agent) => ({ ...agent })));
     return { created: pack.length };
+  });
+
+export const getUsageSummary = createServerFn({ method: "GET" })
+  .middleware([requireUser])
+  .validator(z.object({ days: z.number().min(1).max(90).optional() }))
+  .handler(async ({ data, context }) => {
+    const days = data.days ?? 30;
+    const logs = asList(
+      await context.getBase44().entities.UsageLog.list({ sort: "-created_date", limit: 500 }),
+    );
+    const since = new Date(Date.now() - days * 86_400_000).toISOString();
+    const recent = logs.filter((log) => (log.created_date ?? "") >= since);
+
+    const byDay = new Map();
+    const byModel = new Map();
+    const totals = { cost: 0, runs: 0, tokens_in: 0, tokens_out: 0 };
+
+    for (const log of recent) {
+      const cost = log.cost ?? 0;
+      totals.cost += cost;
+      totals.runs += 1;
+      totals.tokens_in += log.tokens_in ?? 0;
+      totals.tokens_out += log.tokens_out ?? 0;
+
+      const day = (log.created_date ?? "").slice(0, 10);
+      const dayRow = byDay.get(day) ?? { date: day, cost: 0, runs: 0 };
+      dayRow.cost += cost;
+      dayRow.runs += 1;
+      byDay.set(day, dayRow);
+
+      const key = log.model_id || "unknown";
+      const modelRow = byModel.get(key) ?? { model_id: key, cost: 0, runs: 0, tokens_in: 0, tokens_out: 0 };
+      modelRow.cost += cost;
+      modelRow.runs += 1;
+      modelRow.tokens_in += log.tokens_in ?? 0;
+      modelRow.tokens_out += log.tokens_out ?? 0;
+      byModel.set(key, modelRow);
+    }
+
+    return {
+      days,
+      totals,
+      by_day: [...byDay.values()].sort((a, b) => a.date.localeCompare(b.date)),
+      by_model: [...byModel.values()].sort((a, b) => b.cost - a.cost),
+    };
   });

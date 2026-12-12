@@ -35,8 +35,10 @@ Return the current models for these providers only:
 - grok (xAI Grok)
 - kimi (Moonshot Kimi)
 - qwen (Alibaba Qwen)
+- openrouter (OpenRouter, an aggregator: use its own ids, formatted "vendor/model")
 
 Rules:
+- For openrouter, api_model must be an OpenRouter slug such as "anthropic/claude-sonnet-4.5", priced as OpenRouter charges for it.
 - Two to five models per provider: the newest flagship first, then the strongest value model, then the cheapest fast one.
 - For anthropic, include the Opus tier and the Sonnet tier; never the Haiku tier.
 - api_model must be the exact model id the provider's API expects (for example "gemini-4-hydrogen", "gpt-6.2-sol", "claude-opus-5-5"), never a display name. Anthropic ids are hyphenated: "claude-fable-5-2", never "claude-fable-5.2".

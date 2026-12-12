@@ -91,6 +91,11 @@ export function useAsk({ threadId: initialThreadId = null, initialMessages = [] 
                       content: data.text,
                       sources: collected,
                       follow_ups: data.followUps,
+                      model_name: data.model_name,
+                      tokens_in: data.tokens?.in,
+                      tokens_out: data.tokens?.out,
+                      cost: data.cost,
+                      routing_reason: data.routingReason,
                     }
                   : message,
               ),

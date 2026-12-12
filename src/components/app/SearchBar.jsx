@@ -2,7 +2,8 @@ import { ArrowUp, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useKeys } from "@/hooks/useKeys";
 import { useModels } from "@/hooks/useModels";
-import { PROVIDERS, resolveModel } from "@/lib/models";
+import { AUTO_MODEL, PROVIDERS, resolveModel } from "@/lib/models";
+import { routeModel } from "@/lib/router";
 import AttachmentBar from "./AttachmentBar";
 import FocusChips from "./FocusChips";
 import KeyStatusPill from "./KeyStatusPill";
@@ -22,8 +23,11 @@ export default function SearchBar({
 }) {
   const { keys } = useKeys();
   const { models, syncedAt } = useModels();
-  const model = resolveModel(models, modelId);
-  const hasKey = keys.some((k) => k.provider === model.provider);
+  const keyMap = Object.fromEntries(keys.map((k) => [k.provider, true]));
+  const auto = modelId === AUTO_MODEL;
+  const routed = auto ? routeModel(models, keyMap, focus) : null;
+  const model = routed?.model ?? resolveModel(models, modelId);
+  const hasKey = auto ? !!routed : keys.some((k) => k.provider === model.provider);
 
   const submit = () => {
     const text = value.trim();
@@ -50,7 +54,14 @@ export default function SearchBar({
         />
         <div className="flex flex-wrap items-center justify-between gap-2 px-1 pb-0.5 pt-1">
           <div className="flex flex-wrap items-center gap-1.5">
-            <ModelPicker modelId={modelId} onChange={onModelChange} models={models} syncedAt={syncedAt} />
+            <ModelPicker
+              modelId={modelId}
+              onChange={onModelChange}
+              models={models}
+              syncedAt={syncedAt}
+              keys={keyMap}
+              focus={focus}
+            />
             <FocusChips focus={focus} onChange={onFocusChange} />
           </div>
           <div className="flex items-center gap-2">
@@ -69,7 +80,9 @@ export default function SearchBar({
       </div>
       {!hasKey ? (
         <p className="px-2 pt-2 font-mono text-[10.5px] text-muted-foreground">
-          No {PROVIDERS[model.provider].label} key saved — add one in settings to use this model.
+          {auto
+            ? "Add one provider key in settings and Auto will pick the cheapest model that fits."
+            : `No ${PROVIDERS[model.provider].label} key saved — add one in settings to use this model.`}
         </p>
       ) : null}
     </div>

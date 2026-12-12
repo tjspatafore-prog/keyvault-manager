@@ -32,6 +32,13 @@ export function estimateRun(model, { mode = "web", promptChars = 0, attachments 
   return { inputTokens, outputTokens, exact, low: exact * 0.6, high: exact * 1.7 };
 }
 
+/** Dollars for a known token count at this model's published prices. */
+export function costOf(model, tokensIn = 0, tokensOut = 0) {
+  const inPrice = typeof model?.inputPrice === "number" ? model.inputPrice : 0;
+  const outPrice = typeof model?.outputPrice === "number" ? model.outputPrice : 0;
+  return (tokensIn / PER_MILLION) * inPrice + (tokensOut / PER_MILLION) * outPrice;
+}
+
 export function formatUsd(value) {
   if (typeof value !== "number" || !Number.isFinite(value)) return "—";
   if (value === 0) return "$0";

@@ -1,16 +1,16 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { requireUserRoute } from "@/lib/auth-middleware";
-import { normalizeModels, PROVIDERS, resolveModel, swarmModels } from "@/lib/models";
+import { AUTO_MODEL, FILE_PROVIDERS, normalizeModels, PROVIDERS, resolveModel, swarmModels } from "@/lib/models";
 import { buildPrompt, buildSynthesisPrompt, buildWorkerPrompt, splitFollowUps } from "@/lib/prompt.server";
 import { streamModel } from "@/lib/providers.server";
 import { loadAttachments } from "@/lib/attachments.server";
 import { readPages, searchWeb } from "@/lib/search.server";
-import { estimateRun } from "@/lib/cost";
+import { costOf, estimateRun } from "@/lib/cost";
 import { budgetBlock, loadBudget, logUsage } from "@/lib/budget";
+import { routeModel } from "@/lib/router";
+import { streamWithFailover } from "@/lib/failover.server";
 
 const FOCUS_MODES = ["web", "academic", "writing", "deep", "swarm"];
-// Providers whose chat API accepts images and PDFs directly.
-const FILE_PROVIDERS = ["anthropic", "openai", "google"];
 
 const asList = (result) => (Array.isArray(result) ? result : (result?.items ?? []));
 
@@ -39,31 +39,19 @@ export const Route = createFileRoute("/api/chat")({
         const base44 = context.getBase44();
         const catalogPage = await base44.entities.ModelCatalog.list({ limit: 1 }).catch(() => null);
         const models = normalizeModels(asList(catalogPage)[0]?.models ?? []);
-        const model = resolveModel(models, modelId);
 
         const keyRecords = asList(await base44.entities.ProviderKey.list({ limit: 20 }));
         const keys = Object.fromEntries(
           keyRecords.filter((record) => record.api_key).map((record) => [record.provider, record.api_key]),
         );
-        if (!keys[model.provider]) {
-          return Response.json(
-            { error: `Add your ${PROVIDERS[model.provider].label} API key in settings, then ask again.` },
-            { status: 400 },
-          );
+        if (!Object.keys(keys).length) {
+          return Response.json({ error: "Add a provider key in settings, then ask again." }, { status: 400 });
         }
 
         const { texts, files, skipped } = await loadAttachments(
           base44,
           Array.isArray(body.attachments) ? body.attachments : [],
         );
-        if (files.length && !FILE_PROVIDERS.includes(model.provider)) {
-          return Response.json(
-            {
-              error: `${model.name} can't read images or PDFs. Switch to Claude, GPT or Gemini, or attach a text file instead.`,
-            },
-            { status: 400 },
-          );
-        }
 
         let thread = null;
         let history = [];
@@ -88,6 +76,27 @@ export const Route = createFileRoute("/api/chat")({
         const focusMode = FOCUS_MODES.includes(body.focusMode)
           ? body.focusMode
           : (agent?.focus_mode ?? "web");
+
+        // "auto" asks the router to pick; naming a model overrides it for the thread.
+        const wantsAuto = modelId === AUTO_MODEL || (!modelId && thread?.auto_route === true);
+        const routed = wantsAuto ? routeModel(models, keys, focusMode) : null;
+        const model = routed?.model ?? resolveModel(models, modelId);
+        const routingReason = routed?.reason ?? null;
+
+        if (!keys[model.provider]) {
+          return Response.json(
+            { error: `Add your ${PROVIDERS[model.provider].label} API key in settings, then ask again.` },
+            { status: 400 },
+          );
+        }
+        if (files.length && !FILE_PROVIDERS.includes(model.provider)) {
+          return Response.json(
+            {
+              error: `${model.name} can't read images or PDFs. Switch to Claude, GPT or Gemini, or attach a text file instead.`,
+            },
+            { status: 400 },
+          );
+        }
 
         const attachBlock = texts
           .map((file) => `ATTACHED FILE — ${file.name}\n${file.text}`)
@@ -115,6 +124,7 @@ export const Route = createFileRoute("/api/chat")({
                   preview: query.slice(0, 140),
                   model_id: model.id,
                   focus_mode: focusMode,
+                  auto_route: wantsAuto,
                   message_count: 0,
                   ...(agent ? { agent_id: agent.id } : {}),
                 });
@@ -168,7 +178,15 @@ export const Route = createFileRoute("/api/chat")({
               const userContent = [attachBlock, sourceBlock, `QUESTION: ${query}`].filter(Boolean).join("\n\n---\n\n");
               const turns = [...history, { role: "user", content: userContent, files }];
 
+              // Token accounting for this run: real counts where providers report them.
+              const usage = { input: 0, output: 0 };
+              const addUsage = (next) => {
+                usage.input += next?.input ?? 0;
+                usage.output += next?.output ?? 0;
+              };
+
               let raw;
+              let answeredBy = model;
               if (focusMode === "swarm") {
                 const team = swarmModels(models, keys, model);
                 send("step", {
@@ -188,6 +206,7 @@ export const Route = createFileRoute("/api/chat")({
                           FILE_PROVIDERS.includes(member.provider) ? turn : { ...turn, files: [] },
                         ),
                         onDelta: () => {},
+                        onUsage: addUsage,
                       });
                       send("step", { text: `${member.name} finished` });
                       return { label: member.name, answer };
@@ -202,10 +221,10 @@ export const Route = createFileRoute("/api/chat")({
 
                 send("step", { text: `Merging ${answers.length} answers with ${model.name}` });
                 const synth = buildSynthesisPrompt({ sources, answers });
-                raw = await streamModel({
-                  provider: model.provider,
-                  apiKey: keys[model.provider],
-                  apiModel: model.apiModel,
+                const merged = await streamWithFailover({
+                  models,
+                  keys,
+                  model,
                   system: synth.system,
                   turns: [
                     ...history,
@@ -218,46 +237,72 @@ export const Route = createFileRoute("/api/chat")({
                     },
                   ],
                   onDelta: (delta) => send("delta", { delta }),
+                  onUsage: addUsage,
+                  onNotice: (text) => send("step", { text }),
                 });
+                raw = merged.text;
+                answeredBy = merged.model;
               } else {
                 send("step", { text: `Writing the answer with ${model.name}` });
-                raw = await streamModel({
-                  provider: model.provider,
-                  apiKey: keys[model.provider],
-                  apiModel: model.apiModel,
+                const run = await streamWithFailover({
+                  models,
+                  keys,
+                  model,
                   system,
                   turns,
                   onDelta: (delta) => send("delta", { delta }),
+                  onUsage: addUsage,
+                  onNotice: (text) => send("step", { text }),
                 });
+                raw = run.text;
+                answeredBy = run.model;
               }
 
               const { text, followUps } = splitFollowUps(raw);
+              const tokensIn = usage.input || runEstimate.inputTokens;
+              const tokensOut = usage.output || Math.max(1, Math.round(text.length / 4));
+              const cost = costOf(answeredBy, tokensIn, tokensOut);
               const saved = await base44.entities.Message.create({
                 thread_id: thread.id,
                 role: "assistant",
                 content: text,
                 sources: sources.map(({ content: _content, ...rest }) => rest),
                 follow_ups: followUps,
-                model_id: model.id,
+                model_id: answeredBy.id,
+                model_name: answeredBy.name,
                 focus_mode: focusMode,
+                tokens_in: tokensIn,
+                tokens_out: tokensOut,
+                cost,
+                routing_reason: routingReason ?? "",
               });
               await base44.entities.Thread.update(thread.id, {
                 preview: text.slice(0, 140),
                 model_id: model.id,
                 focus_mode: focusMode,
+                auto_route: wantsAuto,
                 message_count: (thread.message_count ?? 0) + 2,
                 ...(agent ? { agent_id: agent.id } : {}),
               });
 
               await logUsage(base44, {
-                model,
+                model: answeredBy,
                 mode: focusMode,
                 label: query.slice(0, 120),
-                inputTokens: runEstimate.inputTokens,
-                outputChars: text.length,
+                inputTokens: tokensIn,
+                outputTokens: tokensOut,
               });
 
-              send("done", { text, followUps, threadId: thread.id, messageId: saved.id });
+              send("done", {
+                text,
+                followUps,
+                threadId: thread.id,
+                messageId: saved.id,
+                model_name: answeredBy.name,
+                tokens: { in: tokensIn, out: tokensOut },
+                cost,
+                routingReason,
+              });
             } catch (error) {
               send("error", { message: error?.message || "Something went wrong. Try again." });
             } finally {

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import FollowUps from "./FollowUps";
 import Markdown from "./Markdown";
+import MessageMeta from "./MessageMeta";
 import SourcesPanel from "./SourcesPanel";
 import StreamSteps from "./StreamSteps";
 
@@ -27,6 +28,7 @@ export default function MessageBlock({ message, steps, streaming, onFollowUp }) 
         <span className="ml-0.5 inline-block h-4 w-[2px] animate-pulse bg-primary align-middle" />
       ) : null}
       <SourcesPanel sources={message.sources} active={activeCite} onSelect={setActiveCite} />
+      {!streaming ? <MessageMeta message={message} /> : null}
       {!streaming ? <FollowUps items={message.follow_ups} onPick={onFollowUp} /> : null}
     </div>
   );
