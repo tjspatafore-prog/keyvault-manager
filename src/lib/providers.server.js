@@ -55,7 +55,9 @@ export async function streamModel({ provider, apiKey, apiModel, system, turns, o
       "x-api-key": apiKey,
       "anthropic-version": "2023-06-01",
     };
-    payload = { model: apiModel, max_tokens: 2000, stream: true, system, messages: turns };
+    // Thinking is always on for the current Claude models, and thinking tokens count
+    // against max_tokens, so leave room for the answer itself.
+    payload = { model: apiModel, max_tokens: 8000, stream: true, system, messages: turns };
   } else if (provider === "google") {
     url = `https://generativelanguage.googleapis.com/v1beta/models/${apiModel}:streamGenerateContent?alt=sse&key=${encodeURIComponent(apiKey)}`;
     payload = {
@@ -64,7 +66,18 @@ export async function streamModel({ provider, apiKey, apiModel, system, turns, o
         role: t.role === "assistant" ? "model" : "user",
         parts: [{ text: t.content }],
       })),
-      generationConfig: { temperature: 0.4, maxOutputTokens: 2400 },
+      generationConfig: { temperature: 0.4, maxOutputTokens: 8192 },
+    };
+  } else if (provider === "openai") {
+    // Reasoning models count their thinking against the output budget and reject
+    // both `max_tokens` and a custom temperature.
+    url = COMPATIBLE.openai;
+    headers = { ...headers, Authorization: `Bearer ${apiKey}` };
+    payload = {
+      model: apiModel,
+      stream: true,
+      max_completion_tokens: 8000,
+      messages: [{ role: "system", content: system }, ...turns],
     };
   } else {
     url = COMPATIBLE[provider];
@@ -74,7 +87,7 @@ export async function streamModel({ provider, apiKey, apiModel, system, turns, o
       model: apiModel,
       stream: true,
       temperature: 0.4,
-      max_tokens: 2400,
+      max_tokens: 8000,
       messages: [{ role: "system", content: system }, ...turns],
     };
   }
