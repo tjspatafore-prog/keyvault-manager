@@ -1,20 +1,28 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
+import { Bot, X } from "lucide-react";
 import Conversation from "@/components/app/Conversation";
 import Hero from "@/components/app/Hero";
 import SearchBar from "@/components/app/SearchBar";
 import { useAsk } from "@/hooks/useAsk";
 import { useModels } from "@/hooks/useModels";
+import { listAgents } from "@/lib/server-fns";
 import { defaultModelId, DEFAULT_FOCUS } from "@/lib/models";
 
 export const Route = createFileRoute("/_authed/")({
   ssr: false,
+  validateSearch: (search) => ({ agent: typeof search?.agent === "string" ? search.agent : undefined }),
+  loader: () => listAgents(),
   head: () => ({ meta: [{ title: "BYOK — ask anything" }] }),
   component: HomePage,
 });
 
 function HomePage() {
+  const agents = Route.useLoaderData();
+  const { agent: agentParam } = Route.useSearch();
+  const agent = agents.find((item) => item.id === agentParam) ?? null;
+
   const [query, setQuery] = useState("");
   const [pickedModel, setPickedModel] = useState(null);
   const [focus, setFocus] = useState(DEFAULT_FOCUS);
@@ -25,9 +33,16 @@ function HomePage() {
   const router = useRouter();
   const queryClient = useQueryClient();
 
+  // A chosen agent brings its own model and research mode.
+  useEffect(() => {
+    if (!agent) return;
+    if (agent.focus_mode) setFocus(agent.focus_mode);
+    if (agent.model_id) setPickedModel(agent.model_id);
+  }, [agent?.id]);
+
   const submit = async (text) => {
     setQuery("");
-    const result = await ask({ query: text, modelId, focusMode: focus, attachments: files });
+    const result = await ask({ query: text, modelId, focusMode: focus, attachments: files, agentId: agent?.id ?? null });
     setFiles([]);
     if (result.ok && result.threadId) {
       queryClient.invalidateQueries({ queryKey: ["threads"] });
@@ -53,6 +68,22 @@ function HomePage() {
         )}
       </div>
       <div className="mx-auto w-full max-w-[840px] px-4 pb-6 pt-4">
+        {agent ? (
+          <div className="mb-2 flex items-center gap-2">
+            <span className="flex items-center gap-1.5 rounded-lg border border-primary/30 bg-primary/10 px-2 py-1 font-mono text-[10.5px] uppercase tracking-[0.12em] text-primary">
+              <Bot className="size-3" />
+              {agent.name}
+            </span>
+            <button
+              type="button"
+              onClick={() => router.navigate({ to: "/", search: {} })}
+              aria-label="Stop using this agent"
+              className="rounded p-1 text-muted-foreground transition hover:text-foreground"
+            >
+              <X className="size-3.5" />
+            </button>
+          </div>
+        ) : null}
         <SearchBar
           value={query}
           onChange={setQuery}

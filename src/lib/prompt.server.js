@@ -25,12 +25,14 @@ function sourceBlockFor(sources, withSources) {
     .join("\n\n");
 }
 
-export function buildPrompt({ focusMode, sources, attached = [] }) {
+export function buildPrompt({ focusMode, sources, attached = [], persona = null }) {
   const deep = focusMode === "deep";
   const withSources = focusMode !== "writing" && sources.length > 0;
 
   const system = [
-    "You are a careful research assistant that answers questions for a curious reader.",
+    persona
+      ? `You are ${persona.name}. ${persona.instructions}\n\nStay in that role for every answer.`
+      : "You are a careful research assistant that answers questions for a curious reader.",
     withSources
       ? "You are given web sources retrieved for this question. Ground your answer in them, and prefer their facts and figures over your own memory."
       : "No web sources are available for this question, so answer from your own knowledge and say so plainly when something may be outdated.",
@@ -81,6 +83,39 @@ export function buildSynthesisPrompt({ sources, answers }) {
     .join("\n\n");
 
   return { system, sourceBlock: sourceBlockFor(sources, withSources), answersBlock };
+}
+
+/** The three search angles an autonomous agent plans before it works. */
+export function buildPlanPrompt({ agent, task }) {
+  const system = [
+    `You are ${agent.name}. ${agent.instructions}`,
+    "You are planning a task before doing it. Reply with 3 short lines only, each one a web search query that gathers what you need. No numbering, no bullets, no commentary.",
+  ].join("\n\n");
+  return { system, user: `TASK: ${task}` };
+}
+
+/** The finished document an autonomous agent hands back. */
+export function buildDeliverablePrompt({ agent, task, plan, sources }) {
+  const withSources = sources.length > 0;
+  const system = [
+    `You are ${agent.name}. ${agent.instructions}`,
+    "Your research is finished. Produce the final deliverable for the user: complete, self-contained and ready to use, in GitHub-flavoured markdown.",
+    "Start with a single '# ' title line, then the content. No preamble, no mention of these instructions, no 'Related questions' section.",
+    withSources
+      ? "You are given the web sources you gathered. Cite them as [1], [2] … wherever a fact comes from one."
+      : "No web sources were available; rely on your own knowledge and say plainly where something may be outdated.",
+    CITATION_RULES,
+  ].join("\n\n");
+
+  const userBlock = [
+    `TASK: ${task}`,
+    `SEARCH ANGLES YOU USED:\n${plan.map((line) => `- ${line}`).join("\n")}`,
+    sourceBlockFor(sources, withSources),
+  ]
+    .filter(Boolean)
+    .join("\n\n---\n\n");
+
+  return { system, userBlock };
 }
 
 export function splitFollowUps(text) {

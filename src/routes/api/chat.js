@@ -30,7 +30,7 @@ export const Route = createFileRoute("/api/chat")({
         const query = String(body.query ?? "").trim().slice(0, 24000);
         const modelId = String(body.modelId ?? "");
         const threadId = body.threadId ? String(body.threadId) : null;
-        const focusMode = FOCUS_MODES.includes(body.focusMode) ? body.focusMode : "web";
+        const agentId = body.agentId ? String(body.agentId) : null;
 
         if (!query) return Response.json({ error: "Ask a question first." }, { status: 400 });
 
@@ -78,6 +78,15 @@ export const Route = createFileRoute("/api/chat")({
           }
         }
 
+        // A thread keeps the agent it was started with, so follow-ups stay in character.
+        const agentRecordId = agentId ?? thread?.agent_id ?? null;
+        const agent = agentRecordId
+          ? await base44.entities.Agent.get(agentRecordId).catch(() => null)
+          : null;
+        const focusMode = FOCUS_MODES.includes(body.focusMode)
+          ? body.focusMode
+          : (agent?.focus_mode ?? "web");
+
         const attachBlock = texts
           .map((file) => `ATTACHED FILE — ${file.name}\n${file.text}`)
           .join("\n\n");
@@ -96,6 +105,7 @@ export const Route = createFileRoute("/api/chat")({
                   model_id: model.id,
                   focus_mode: focusMode,
                   message_count: 0,
+                  ...(agent ? { agent_id: agent.id } : {}),
                 });
               }
               await base44.entities.Message.create({
@@ -138,7 +148,12 @@ export const Route = createFileRoute("/api/chat")({
                 }
               }
 
-              const { system, sourceBlock } = buildPrompt({ focusMode, sources, attached: texts });
+              const { system, sourceBlock } = buildPrompt({
+                focusMode,
+                sources,
+                attached: texts,
+                persona: agent ? { name: agent.name, instructions: agent.instructions } : null,
+              });
               const userContent = [attachBlock, sourceBlock, `QUESTION: ${query}`].filter(Boolean).join("\n\n---\n\n");
               const turns = [...history, { role: "user", content: userContent, files }];
 
@@ -220,6 +235,7 @@ export const Route = createFileRoute("/api/chat")({
                 model_id: model.id,
                 focus_mode: focusMode,
                 message_count: (thread.message_count ?? 0) + 2,
+                ...(agent ? { agent_id: agent.id } : {}),
               });
 
               send("done", { text, followUps, threadId: thread.id, messageId: saved.id });

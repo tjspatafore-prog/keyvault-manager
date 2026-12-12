@@ -11,6 +11,9 @@
     "model_id": {
       "type": "string"
     },
+    "agent_id": {
+      "type": "string"
+    },
     "focus_mode": {
       "type": "string",
       "enum": [

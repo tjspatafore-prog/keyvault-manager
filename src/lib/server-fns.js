@@ -134,3 +134,66 @@ export const getShared = createServerFn({ method: "GET" })
     );
     return matches[0] ?? null;
   });
+
+const FOCUS_IDS = ["web", "academic", "writing", "deep", "swarm"];
+
+const AgentInput = z.object({
+  name: z.string().trim().min(1).max(60),
+  description: z.string().trim().max(240).optional(),
+  instructions: z.string().trim().min(10).max(8000),
+  model_id: z.string().optional(),
+  focus_mode: z.enum(FOCUS_IDS).optional(),
+  super_agent: z.boolean().optional(),
+});
+
+export const listAgents = createServerFn({ method: "GET" })
+  .middleware([requireUser])
+  .handler(async ({ context }) =>
+    asList(await context.getBase44().entities.Agent.list({ sort: "-updated_date", limit: 50 })),
+  );
+
+export const getAgent = createServerFn({ method: "GET" })
+  .middleware([requireUser])
+  .validator(z.object({ id: z.string() }))
+  .handler(async ({ data, context }) =>
+    context
+      .getBase44()
+      .entities.Agent.get(data.id)
+      .catch((error) => {
+        if (error?.status === 404) return null;
+        throw error;
+      }),
+  );
+
+export const saveAgent = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(AgentInput.extend({ id: z.string().optional() }))
+  .handler(async ({ data: { id, ...patch }, context }) => {
+    const base44 = context.getBase44();
+    if (id) return base44.entities.Agent.update(id, patch);
+    return base44.entities.Agent.create(patch);
+  });
+
+export const deleteAgent = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({ id: z.string() }))
+  .handler(async ({ data, context }) => {
+    await context
+      .getBase44()
+      .entities.Agent.delete(data.id)
+      .catch((error) => {
+        if (error?.status !== 404) throw error;
+      });
+    return { ok: true };
+  });
+
+export const listDeliverables = createServerFn({ method: "GET" })
+  .middleware([requireUser])
+  .validator(z.object({ agent_id: z.string() }))
+  .handler(async ({ data, context }) =>
+    asList(
+      await context
+        .getBase44()
+        .entities.Deliverable.filter({ agent_id: data.agent_id }, { sort: "-created_date", limit: 20 }),
+    ),
+  );
