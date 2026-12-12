@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { requireUserRoute } from "@/lib/auth-middleware";
-import { getModel, PROVIDERS } from "@/lib/models";
+import { normalizeModels, PROVIDERS, resolveModel } from "@/lib/models";
 import { buildPrompt, splitFollowUps } from "@/lib/prompt.server";
 import { streamModel } from "@/lib/providers.server";
 import { readPages, searchWeb } from "@/lib/search.server";
@@ -20,8 +20,10 @@ export const Route = createFileRoute("/api/chat")({
 
         if (!query) return Response.json({ error: "Ask a question first." }, { status: 400 });
 
-        const model = getModel(modelId);
         const base44 = context.getBase44();
+        const catalogPage = await base44.entities.ModelCatalog.list({ limit: 1 }).catch(() => null);
+        const catalogRecord = (Array.isArray(catalogPage) ? catalogPage : (catalogPage?.items ?? []))[0];
+        const model = resolveModel(normalizeModels(catalogRecord?.models ?? []), modelId);
 
         const keys = await base44.entities.ProviderKey.filter({ provider: model.provider });
         const apiKey = keys[0]?.api_key;

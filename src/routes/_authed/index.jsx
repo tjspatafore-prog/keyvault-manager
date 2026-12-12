@@ -5,7 +5,8 @@ import Conversation from "@/components/app/Conversation";
 import Hero from "@/components/app/Hero";
 import SearchBar from "@/components/app/SearchBar";
 import { useAsk } from "@/hooks/useAsk";
-import { DEFAULT_FOCUS, DEFAULT_MODEL } from "@/lib/models";
+import { useModels } from "@/hooks/useModels";
+import { defaultModelId, DEFAULT_FOCUS } from "@/lib/models";
 
 export const Route = createFileRoute("/_authed/")({
   ssr: false,
@@ -15,8 +16,10 @@ export const Route = createFileRoute("/_authed/")({
 
 function HomePage() {
   const [query, setQuery] = useState("");
-  const [modelId, setModelId] = useState(DEFAULT_MODEL);
+  const [pickedModel, setPickedModel] = useState(null);
   const [focus, setFocus] = useState(DEFAULT_FOCUS);
+  const { models } = useModels();
+  const modelId = pickedModel ?? defaultModelId(models);
   const { messages, steps, streaming, error, ask } = useAsk();
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -53,7 +56,7 @@ function HomePage() {
           onChange={setQuery}
           onSubmit={submit}
           modelId={modelId}
-          onModelChange={setModelId}
+          onModelChange={setPickedModel}
           focus={focus}
           onFocusChange={setFocus}
           busy={streaming}

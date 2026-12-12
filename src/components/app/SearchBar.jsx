@@ -1,7 +1,8 @@
 import { ArrowUp, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useKeys } from "@/hooks/useKeys";
-import { getModel, PROVIDERS } from "@/lib/models";
+import { useModels } from "@/hooks/useModels";
+import { PROVIDERS, resolveModel } from "@/lib/models";
 import FocusChips from "./FocusChips";
 import KeyStatusPill from "./KeyStatusPill";
 import ModelPicker from "./ModelPicker";
@@ -17,7 +18,8 @@ export default function SearchBar({
   busy,
 }) {
   const { keys } = useKeys();
-  const model = getModel(modelId);
+  const { models, syncedAt } = useModels();
+  const model = resolveModel(models, modelId);
   const hasKey = keys.some((k) => k.provider === model.provider);
 
   const submit = () => {
@@ -44,7 +46,7 @@ export default function SearchBar({
         />
         <div className="flex flex-wrap items-center justify-between gap-2 px-1 pb-0.5 pt-1">
           <div className="flex flex-wrap items-center gap-1.5">
-            <ModelPicker modelId={modelId} onChange={onModelChange} />
+            <ModelPicker modelId={modelId} onChange={onModelChange} models={models} syncedAt={syncedAt} />
             <FocusChips focus={focus} onChange={onFocusChange} />
           </div>
           <div className="flex items-center gap-2">

@@ -5,6 +5,7 @@ import { ExternalLink, Loader2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import ModelCatalogCard from "@/components/app/ModelCatalogCard";
 import { useKeys } from "@/hooks/useKeys";
 import { deleteKey, saveKey } from "@/lib/server-fns";
 import { PROVIDERS } from "@/lib/models";
@@ -40,7 +41,9 @@ function SettingsPage() {
           ))}
         </div>
 
-        <div className="mt-10 rounded-xl border border-border bg-card/50 p-4">
+        <ModelCatalogCard />
+
+        <div className="mt-4 rounded-xl border border-border bg-card/50 p-4">
           <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground">How keys are handled</p>
           <ul className="mt-2 space-y-1.5 text-[12.5px] leading-relaxed text-muted-foreground">
             <li>Stored on your account, not in the browser.</li>

@@ -7,8 +7,9 @@ import { Button } from "@/components/ui/button";
 import Conversation from "@/components/app/Conversation";
 import SearchBar from "@/components/app/SearchBar";
 import { useAsk } from "@/hooks/useAsk";
+import { useModels } from "@/hooks/useModels";
 import { getThread, shareAnswer } from "@/lib/server-fns";
-import { DEFAULT_FOCUS, DEFAULT_MODEL, getModel } from "@/lib/models";
+import { defaultModelId, DEFAULT_FOCUS, resolveModel } from "@/lib/models";
 
 export const Route = createFileRoute("/_authed/search/$threadId")({
   ssr: false,
@@ -24,7 +25,7 @@ export const Route = createFileRoute("/_authed/search/$threadId")({
 function ThreadPage() {
   const { thread, messages: saved } = Route.useLoaderData();
   const [query, setQuery] = useState("");
-  const [modelId, setModelId] = useState(thread.model_id || DEFAULT_MODEL);
+  const [pickedModel, setPickedModel] = useState(null);
   const [focus, setFocus] = useState(thread.focus_mode || DEFAULT_FOCUS);
   const [sharing, setSharing] = useState(false);
   const { messages, steps, streaming, error, ask } = useAsk({
@@ -32,6 +33,8 @@ function ThreadPage() {
     initialMessages: saved,
   });
   const queryClient = useQueryClient();
+  const { models } = useModels();
+  const modelId = pickedModel ?? (thread.model_id ? resolveModel(models, thread.model_id).id : defaultModelId(models));
   const scrollRef = useRef(null);
   const last = messages[messages.length - 1];
 
@@ -69,7 +72,7 @@ function ThreadPage() {
         <div className="min-w-0">
           <p className="truncate text-[13px] font-medium text-foreground">{thread.title}</p>
           <p className="truncate font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
-            {getModel(modelId).name} · {focus}
+            {resolveModel(models, modelId).name} · {focus}
           </p>
         </div>
         <Button
@@ -100,7 +103,7 @@ function ThreadPage() {
           onChange={setQuery}
           onSubmit={submit}
           modelId={modelId}
-          onModelChange={setModelId}
+          onModelChange={setPickedModel}
           focus={focus}
           onFocusChange={setFocus}
           busy={streaming}

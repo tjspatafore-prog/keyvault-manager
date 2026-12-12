@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth-middleware";
-import { getModel, PROVIDERS } from "@/lib/models";
+import { normalizeModels, PROVIDERS, resolveModel } from "@/lib/models";
 
 const PROVIDER_IDS = Object.keys(PROVIDERS);
 
@@ -103,16 +103,28 @@ export const shareAnswer = createServerFn({ method: "POST" })
       "Shared answer";
 
     const slug = crypto.randomUUID().replace(/-/g, "").slice(0, 10);
+    const catalog = asList(await base44.entities.ModelCatalog.list({ limit: 1 }))[0];
     await base44.entities.SharedAnswer.create({
       slug,
       question,
       answer: answer.content,
       sources: answer.sources ?? [],
       follow_ups: answer.follow_ups ?? [],
-      model_name: getModel(answer.model_id).name,
+      model_name: resolveModel(normalizeModels(catalog?.models ?? []), answer.model_id).name,
     });
     return { slug };
   });
+
+export const listModels = createServerFn({ method: "GET" }).handler(async ({ context }) => {
+  const record = asList(
+    await context.getBase44().entities.ModelCatalog.list({ limit: 1 }).catch(() => []),
+  )[0];
+  return {
+    models: normalizeModels(record?.models ?? []),
+    synced_at: record?.synced_at ?? null,
+    note: record?.note ?? null,
+  };
+});
 
 export const getShared = createServerFn({ method: "GET" })
   .validator(z.object({ slug: z.string().min(4).max(40) }))

@@ -1,0 +1,48 @@
+{
+  "name": "Weekly Model Refresh",
+  "description": "Checks the providers' current models and prices every Monday and updates the app's model list",
+  "trigger": {
+    "condition": null,
+    "config": {
+      "trigger_type": "scheduled",
+      "events": [],
+      "schedule_mode": "recurring",
+      "cron_expression": "0 6 * * 1",
+      "one_time_date": null,
+      "timezone": "America/Denver",
+      "interval_value": null,
+      "interval_unit": null,
+      "interval_anchor": null,
+      "ends_type": "never",
+      "ends_on_date": null,
+      "ends_after_count": null
+    }
+  },
+  "definition": {
+    "document": {
+      "dsl": "1.0.0",
+      "name": "weekly_model_refresh",
+      "version": "1.0",
+      "namespace": "base44"
+    },
+    "do": [
+      {
+        "refresh_models": {
+          "call": "invoke_server_route",
+          "with": {
+            "path": "/api/models/refresh",
+            "method": "POST",
+            "body": {
+              "force": true
+            }
+          },
+          "then": "end",
+          "x-base44": {
+            "title": "Refresh model list",
+            "description": "Current models and prices"
+          }
+        }
+      }
+    ]
+  }
+}

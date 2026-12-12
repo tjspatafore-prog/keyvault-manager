@@ -7,21 +7,22 @@ export const PROVIDERS = {
   qwen: { label: "Alibaba Qwen", keyHint: "sk-…", docs: "https://bailian.console.alibabacloud.com", dot: "bg-amber-400" },
 };
 
+// Fallback catalog. The weekly refresh replaces it with the live list and prices.
 export const MODELS = [
-  { id: "gemini-2.5-flash", name: "Gemini 2.5 Flash", provider: "google", apiModel: "gemini-2.5-flash", tag: "Fast", note: "Cheapest everyday answers" },
-  { id: "gemini-2.5-pro", name: "Gemini 2.5 Pro", provider: "google", apiModel: "gemini-2.5-pro", tag: "Deep", note: "Longer reasoning, big context" },
-  { id: "claude-sonnet-4", name: "Claude Sonnet 4", provider: "anthropic", apiModel: "claude-sonnet-4-20250514", tag: "Balanced", note: "Best all-round writing" },
-  { id: "claude-3-7-sonnet", name: "Claude 3.7 Sonnet", provider: "anthropic", apiModel: "claude-3-7-sonnet-latest", note: "Careful, structured analysis" },
-  { id: "claude-3-5-haiku", name: "Claude 3.5 Haiku", provider: "anthropic", apiModel: "claude-3-5-haiku-latest", tag: "Fast", note: "Quick and inexpensive" },
-  { id: "gpt-4.1", name: "GPT-4.1", provider: "openai", apiModel: "gpt-4.1", tag: "Balanced", note: "Strong instruction following" },
-  { id: "gpt-4.1-mini", name: "GPT-4.1 mini", provider: "openai", apiModel: "gpt-4.1-mini", tag: "Fast", note: "Low cost, still capable" },
-  { id: "gpt-4o", name: "GPT-4o", provider: "openai", apiModel: "gpt-4o", note: "Proven general purpose" },
-  { id: "grok-3", name: "Grok 3", provider: "grok", apiModel: "grok-3", note: "Candid, current-event aware" },
-  { id: "grok-3-mini", name: "Grok 3 mini", provider: "grok", apiModel: "grok-3-mini", tag: "Fast", note: "Small and quick" },
-  { id: "kimi-k2", name: "Kimi K2", provider: "kimi", apiModel: "kimi-k2-0711-preview", tag: "Long context", note: "Huge context, good with documents" },
-  { id: "moonshot-v1-32k", name: "Moonshot 32k", provider: "kimi", apiModel: "moonshot-v1-32k", note: "Stable long-form answers" },
-  { id: "qwen-max", name: "Qwen Max", provider: "qwen", apiModel: "qwen-max", note: "Alibaba's strongest general model" },
-  { id: "qwen-plus", name: "Qwen Plus", provider: "qwen", apiModel: "qwen-plus", tag: "Fast", note: "Cheap and fast" },
+  { id: "gemini-2.5-flash", name: "Gemini 2.5 Flash", provider: "google", apiModel: "gemini-2.5-flash", tag: "Fast", note: "Cheapest everyday answers", inputPrice: 0.3, outputPrice: 2.5 },
+  { id: "gemini-2.5-pro", name: "Gemini 2.5 Pro", provider: "google", apiModel: "gemini-2.5-pro", tag: "Deep", note: "Longer reasoning, big context", inputPrice: 1.25, outputPrice: 10 },
+  { id: "claude-sonnet-4", name: "Claude Sonnet 4", provider: "anthropic", apiModel: "claude-sonnet-4-20250514", tag: "Balanced", note: "Best all-round writing", inputPrice: 3, outputPrice: 15 },
+  { id: "claude-3-7-sonnet", name: "Claude 3.7 Sonnet", provider: "anthropic", apiModel: "claude-3-7-sonnet-latest", note: "Careful, structured analysis", inputPrice: 3, outputPrice: 15 },
+  { id: "claude-3-5-haiku", name: "Claude 3.5 Haiku", provider: "anthropic", apiModel: "claude-3-5-haiku-latest", tag: "Fast", note: "Quick and inexpensive", inputPrice: 0.8, outputPrice: 4 },
+  { id: "gpt-4.1", name: "GPT-4.1", provider: "openai", apiModel: "gpt-4.1", tag: "Balanced", note: "Strong instruction following", inputPrice: 2, outputPrice: 8 },
+  { id: "gpt-4.1-mini", name: "GPT-4.1 mini", provider: "openai", apiModel: "gpt-4.1-mini", tag: "Fast", note: "Low cost, still capable", inputPrice: 0.4, outputPrice: 1.6 },
+  { id: "gpt-4o", name: "GPT-4o", provider: "openai", apiModel: "gpt-4o", note: "Proven general purpose", inputPrice: 2.5, outputPrice: 10 },
+  { id: "grok-3", name: "Grok 3", provider: "grok", apiModel: "grok-3", note: "Candid, current-event aware", inputPrice: 3, outputPrice: 15 },
+  { id: "grok-3-mini", name: "Grok 3 mini", provider: "grok", apiModel: "grok-3-mini", tag: "Fast", note: "Small and quick", inputPrice: 0.3, outputPrice: 0.5 },
+  { id: "kimi-k2", name: "Kimi K2", provider: "kimi", apiModel: "kimi-k2-0711-preview", tag: "Long context", note: "Huge context, good with documents", inputPrice: 0.6, outputPrice: 2.5 },
+  { id: "moonshot-v1-32k", name: "Moonshot 32k", provider: "kimi", apiModel: "moonshot-v1-32k", note: "Stable long-form answers", inputPrice: 1, outputPrice: 3 },
+  { id: "qwen-max", name: "Qwen Max", provider: "qwen", apiModel: "qwen-max", note: "Alibaba's strongest general model", inputPrice: 1.6, outputPrice: 6.4 },
+  { id: "qwen-plus", name: "Qwen Plus", provider: "qwen", apiModel: "qwen-plus", tag: "Fast", note: "Cheap and fast", inputPrice: 0.4, outputPrice: 1.2 },
 ];
 
 export const FOCUS_MODES = [
@@ -33,11 +34,62 @@ export const FOCUS_MODES = [
 export const DEFAULT_MODEL = "gemini-2.5-flash";
 export const DEFAULT_FOCUS = "web";
 
-export const getModel = (id) => MODELS.find((m) => m.id === id) ?? MODELS[0];
+const money = (value) =>
+  Number.isInteger(value) ? String(value) : value.toFixed(2).replace(/0+$/, "").replace(/\.$/, "");
 
-export const modelsByProvider = () =>
-  Object.keys(PROVIDERS).map((provider) => ({
-    provider,
-    label: PROVIDERS[provider].label,
-    models: MODELS.filter((m) => m.provider === provider),
-  }));
+/** Turns stored catalog rows (snake_case) into the shape the UI uses. */
+export function normalizeModels(rows = []) {
+  return rows
+    .filter((row) => row && PROVIDERS[row.provider] && (row.api_model || row.apiModel))
+    .map((row) => {
+      const apiModel = row.api_model || row.apiModel;
+      return {
+        id: row.id || `${row.provider}:${apiModel}`,
+        name: row.name || apiModel,
+        provider: row.provider,
+        apiModel,
+        tag: row.tag || "",
+        note: row.note || "",
+        inputPrice: typeof row.input_price === "number" ? row.input_price : (row.inputPrice ?? null),
+        outputPrice: typeof row.output_price === "number" ? row.output_price : (row.outputPrice ?? null),
+      };
+    });
+}
+
+/** The model a new question starts on: Google's fast/cheap tier, else the cheapest known. */
+export function defaultModelId(models) {
+  const list = models?.length ? models : MODELS;
+  const googleFast = list.find(
+    (model) => model.provider === "google" && /fast|cheap/i.test(`${model.tag} ${model.name}`),
+  );
+  const known = list.find((model) => model.id === DEFAULT_MODEL || model.apiModel === DEFAULT_MODEL);
+  const cheapest = [...list].sort((a, b) => (a.inputPrice ?? 999) - (b.inputPrice ?? 999))[0];
+  return (googleFast || known || cheapest || list[0]).id;
+}
+
+export function resolveModel(models, id) {
+  const list = models?.length ? models : MODELS;
+  const match = list.find((model) => model.id === id) || list.find((model) => model.apiModel === id);
+  if (match) return match;
+  const fallbackId = defaultModelId(list);
+  return list.find((model) => model.id === fallbackId) || list[0];
+}
+
+/** "$2 in · $10 out" per 1M tokens, or "" when the price is unknown. */
+export function formatPrice(model) {
+  const { inputPrice, outputPrice } = model ?? {};
+  if (typeof inputPrice !== "number" || typeof outputPrice !== "number") return "";
+  return `$${money(inputPrice)} in · $${money(outputPrice)} out`;
+}
+
+export function modelsByProvider(models = MODELS) {
+  return Object.keys(PROVIDERS)
+    .map((provider) => ({
+      provider,
+      label: PROVIDERS[provider].label,
+      models: models.filter((model) => model.provider === provider),
+    }))
+    .filter((group) => group.models.length > 0);
+}
+
+export const getModel = (id) => resolveModel(MODELS, id);
