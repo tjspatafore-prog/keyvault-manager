@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, createFileRoute, useRouter } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { Bot, X } from "lucide-react";
+import { Bot, FolderOpen, X } from "lucide-react";
 import BudgetStrip from "@/components/app/BudgetStrip";
 import Conversation from "@/components/app/Conversation";
 import Hero from "@/components/app/Hero";
@@ -9,21 +9,28 @@ import SearchBar from "@/components/app/SearchBar";
 import { useAsk } from "@/hooks/useAsk";
 import { useModels } from "@/hooks/useModels";
 import { useWorkspace } from "@/hooks/useWorkspace";
-import { listAgents } from "@/lib/server-fns";
+import { listAgents, listProjects } from "@/lib/server-fns";
 import { AUTO_MODEL, DEFAULT_FOCUS } from "@/lib/models";
 
 export const Route = createFileRoute("/_authed/")({
   ssr: false,
-  validateSearch: (search) => ({ agent: typeof search?.agent === "string" ? search.agent : undefined }),
-  loader: () => listAgents(),
+  validateSearch: (search) => ({
+    agent: typeof search?.agent === "string" ? search.agent : undefined,
+    project: typeof search?.project === "string" ? search.project : undefined,
+  }),
+  loader: async () => {
+    const [agents, projects] = await Promise.all([listAgents(), listProjects()]);
+    return { agents, projects };
+  },
   head: () => ({ meta: [{ title: "BYOK — ask anything" }] }),
   component: HomePage,
 });
 
 function HomePage() {
-  const agents = Route.useLoaderData();
-  const { agent: agentParam } = Route.useSearch();
+  const { agents, projects } = Route.useLoaderData();
+  const { agent: agentParam, project: projectParam } = Route.useSearch();
   const agent = agents.find((item) => item.id === agentParam) ?? null;
+  const project = projects.find((item) => item.id === projectParam) ?? null;
 
   const [query, setQuery] = useState("");
   const [pickedModel, setPickedModel] = useState(null);
@@ -45,7 +52,14 @@ function HomePage() {
 
   const submit = async (text) => {
     setQuery("");
-    const result = await ask({ query: text, modelId, focusMode: focus, attachments: files, agentId: agent?.id ?? null });
+    const result = await ask({
+      query: text,
+      modelId,
+      focusMode: focus,
+      attachments: files,
+      agentId: agent?.id ?? null,
+      projectId: project?.id ?? null,
+    });
     setFiles([]);
     if (result.ok && result.threadId) {
       queryClient.invalidateQueries({ queryKey: ["threads"] });
@@ -82,16 +96,24 @@ function HomePage() {
             <span className="shrink-0 font-mono text-[10px] uppercase tracking-[0.14em] text-primary">Start</span>
           </Link>
         ) : null}
-        {agent ? (
-          <div className="mb-2 flex items-center gap-2">
-            <span className="flex items-center gap-1.5 rounded-lg border border-primary/30 bg-primary/10 px-2 py-1 font-mono text-[10.5px] uppercase tracking-[0.12em] text-primary">
-              <Bot className="size-3" />
-              {agent.name}
-            </span>
+        {agent || project ? (
+          <div className="mb-2 flex flex-wrap items-center gap-2">
+            {agent ? (
+              <span className="flex items-center gap-1.5 rounded-lg border border-primary/30 bg-primary/10 px-2 py-1 font-mono text-[10.5px] uppercase tracking-[0.12em] text-primary">
+                <Bot className="size-3" />
+                {agent.name}
+              </span>
+            ) : null}
+            {project ? (
+              <span className="flex items-center gap-1.5 rounded-lg border border-border bg-secondary/40 px-2 py-1 font-mono text-[10.5px] uppercase tracking-[0.12em] text-foreground">
+                <FolderOpen className="size-3" />
+                {project.name}
+              </span>
+            ) : null}
             <button
               type="button"
               onClick={() => router.navigate({ to: "/", search: {} })}
-              aria-label="Stop using this agent"
+              aria-label="Clear the working context"
               className="rounded p-1 text-muted-foreground transition hover:text-foreground"
             >
               <X className="size-3.5" />

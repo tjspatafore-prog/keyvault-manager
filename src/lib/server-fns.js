@@ -4,6 +4,7 @@ import { requireUser } from "@/lib/auth-middleware";
 import { normalizeModels, PROVIDERS, resolveModel } from "@/lib/models";
 import { DEFAULT_DAILY_LIMIT, DEFAULT_RUN_LIMIT, loadBudget } from "@/lib/budget";
 import { PACKS } from "@/lib/starter-packs";
+import { chunkText } from "@/lib/knowledge";
 
 const PROVIDER_IDS = Object.keys(PROVIDERS);
 
@@ -369,4 +370,150 @@ export const getUsageSummary = createServerFn({ method: "GET" })
       by_day: [...byDay.values()].sort((a, b) => a.date.localeCompare(b.date)),
       by_model: [...byModel.values()].sort((a, b) => b.cost - a.cost),
     };
+  });
+
+export const listProjects = createServerFn({ method: "GET" })
+  .middleware([requireUser])
+  .handler(async ({ context }) =>
+    asList(await context.getBase44().entities.Project.list({ sort: "-updated_date", limit: 50 })),
+  );
+
+const ProjectInput = z.object({
+  name: z.string().trim().min(1).max(80),
+  description: z.string().trim().max(400).optional(),
+  instructions: z.string().trim().max(4000).optional(),
+});
+
+export const saveProject = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(ProjectInput.extend({ id: z.string().optional() }))
+  .handler(async ({ data: { id, ...patch }, context }) => {
+    const base44 = context.getBase44();
+    if (id) return base44.entities.Project.update(id, patch);
+    return base44.entities.Project.create(patch);
+  });
+
+export const getProject = createServerFn({ method: "GET" })
+  .middleware([requireUser])
+  .validator(z.object({ id: z.string() }))
+  .handler(async ({ data, context }) => {
+    const base44 = context.getBase44();
+    const project = await base44.entities.Project.get(data.id).catch((error) => {
+      if (error?.status === 404) return null;
+      throw error;
+    });
+    if (!project) return null;
+
+    const [files, memories, threads] = await Promise.all([
+      base44.entities.ProjectFile.filter({ project_id: project.id }, { sort: "-created_date", limit: 100 }),
+      base44.entities.Memory.filter({ project_id: project.id }, { sort: "-created_date", limit: 100 }),
+      base44.entities.Thread.filter({ project_id: project.id }, { sort: "-updated_date", limit: 30 }),
+    ]);
+
+    return {
+      project,
+      files: asList(files),
+      memories: asList(memories),
+      threads: asList(threads).map((thread) => ({
+        id: thread.id,
+        title: thread.title,
+        updated_date: thread.updated_date,
+      })),
+    };
+  });
+
+export const deleteProject = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({ id: z.string() }))
+  .handler(async ({ data, context }) => {
+    const base44 = context.getBase44();
+    await base44.entities.KnowledgeChunk.deleteMany({ project_id: data.id });
+    await base44.entities.ProjectFile.deleteMany({ project_id: data.id });
+    await base44.entities.Memory.deleteMany({ project_id: data.id });
+    await base44.entities.Thread.updateMany({ project_id: data.id }, { $unset: { project_id: "" } });
+    await base44.entities.Project.delete(data.id).catch((error) => {
+      if (error?.status !== 404) throw error;
+    });
+    return { ok: true };
+  });
+
+export const addProjectDocument = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(
+    z.object({
+      project_id: z.string(),
+      name: z.string().trim().min(1).max(160),
+      text: z.string().min(40).max(200000),
+    }),
+  )
+  .handler(async ({ data, context }) => {
+    const base44 = context.getBase44();
+    const pieces = chunkText(data.text);
+    if (!pieces.length) throw new Error("That document has no readable text.");
+
+    const file = await base44.entities.ProjectFile.create({
+      project_id: data.project_id,
+      name: data.name,
+      chars: data.text.length,
+      chunk_count: pieces.length,
+    });
+    await base44.entities.KnowledgeChunk.bulkCreate(
+      pieces.map((text, seq) => ({
+        project_id: data.project_id,
+        file_id: file.id,
+        file_name: data.name,
+        seq,
+        text,
+      })),
+    );
+    return { id: file.id, chunks: pieces.length };
+  });
+
+export const deleteProjectDocument = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({ id: z.string() }))
+  .handler(async ({ data, context }) => {
+    const base44 = context.getBase44();
+    await base44.entities.KnowledgeChunk.deleteMany({ file_id: data.id });
+    await base44.entities.ProjectFile.delete(data.id).catch((error) => {
+      if (error?.status !== 404) throw error;
+    });
+    return { ok: true };
+  });
+
+export const listMemory = createServerFn({ method: "GET" })
+  .middleware([requireUser])
+  .handler(async ({ context }) =>
+    asList(await context.getBase44().entities.Memory.list({ sort: "-created_date", limit: 200 })),
+  );
+
+export const saveMemory = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(
+    z.object({
+      id: z.string().optional(),
+      text: z.string().trim().min(3).max(600),
+      project_id: z.string().optional(),
+    }),
+  )
+  .handler(async ({ data, context }) => {
+    const base44 = context.getBase44();
+    if (data.id) return base44.entities.Memory.update(data.id, { text: data.text });
+    return base44.entities.Memory.create({
+      text: data.text,
+      ...(data.project_id ? { project_id: data.project_id } : {}),
+    });
+  });
+
+export const deleteMemory = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({ id: z.string() }))
+  .handler(async ({ data, context }) => {
+    await context
+      .getBase44()
+      .entities.Memory.delete(data.id)
+      .catch((error) => {
+        if (error?.status !== 404) throw error;
+      });
+    return { ok: true };
   });

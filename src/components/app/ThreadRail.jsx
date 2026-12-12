@@ -1,5 +1,5 @@
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
-import { BarChart3, Bot, Compass, LogOut, Plus, Settings2, Trash2 } from "lucide-react";
+import { BarChart3, Bot, Brain, Compass, FolderKanban, LogOut, Plus, Settings2, Trash2 } from "lucide-react";
 import { formatDistanceToNowStrict } from "date-fns";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -94,6 +94,22 @@ export default function ThreadRail({ threads = [], loading, onDelete, onNavigate
 
       <div className="space-y-2 border-t border-border p-2.5">
         <KeyStatusPill keys={keys} className="w-full" />
+        <Link
+          to="/projects"
+          onClick={onNavigate}
+          className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-[12.5px] text-muted-foreground transition hover:bg-accent hover:text-foreground"
+        >
+          <FolderKanban className="size-4" />
+          Projects
+        </Link>
+        <Link
+          to="/memory"
+          onClick={onNavigate}
+          className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-[12.5px] text-muted-foreground transition hover:bg-accent hover:text-foreground"
+        >
+          <Brain className="size-4" />
+          Memory
+        </Link>
         <Link
           to="/agents"
           onClick={onNavigate}

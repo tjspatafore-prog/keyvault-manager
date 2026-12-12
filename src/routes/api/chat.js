@@ -5,6 +5,7 @@ import { buildPrompt, buildSynthesisPrompt, buildWorkerPrompt, splitFollowUps } 
 import { streamModel } from "@/lib/providers.server";
 import { loadAttachments } from "@/lib/attachments.server";
 import { readPages, searchWeb } from "@/lib/search.server";
+import { buildKnowledgeBlock, buildMemoryBlock, rankChunks } from "@/lib/knowledge";
 import { costOf, estimateRun } from "@/lib/cost";
 import { budgetBlock, loadBudget, logUsage } from "@/lib/budget";
 import { routeModel } from "@/lib/router";
@@ -33,6 +34,7 @@ export const Route = createFileRoute("/api/chat")({
         const modelId = String(body.modelId ?? "");
         const threadId = body.threadId ? String(body.threadId) : null;
         const agentId = body.agentId ? String(body.agentId) : null;
+        const projectId = body.projectId ? String(body.projectId) : null;
 
         if (!query) return Response.json({ error: "Ask a question first." }, { status: 400 });
 
@@ -67,6 +69,12 @@ export const Route = createFileRoute("/api/chat")({
               .map((message) => ({ role: message.role, content: message.content }));
           }
         }
+
+        // A thread keeps its project, so follow-ups still read the same documents.
+        const projectRefId = projectId ?? thread?.project_id ?? null;
+        const project = projectRefId
+          ? await base44.entities.Project.get(projectRefId).catch(() => null)
+          : null;
 
         // A thread keeps the agent it was started with, so follow-ups stay in character.
         const agentRecordId = agentId ?? thread?.agent_id ?? null;
@@ -127,6 +135,7 @@ export const Route = createFileRoute("/api/chat")({
                   auto_route: wantsAuto,
                   message_count: 0,
                   ...(agent ? { agent_id: agent.id } : {}),
+                  ...(project ? { project_id: project.id } : {}),
                 });
               }
               await base44.entities.Message.create({
@@ -140,6 +149,42 @@ export const Route = createFileRoute("/api/chat")({
 
               if (skipped.length) {
                 send("step", { text: `Skipped ${skipped.join(", ")} — that format isn't readable yet` });
+              }
+
+              // Project knowledge and remembered facts travel with every prompt.
+              let projectBlock = "";
+              let projectCitations = [];
+              if (project) {
+                const [memoryRecords, chunkRecords] = await Promise.all([
+                  base44.entities.Memory.list({ limit: 100 }).catch(() => []),
+                  base44.entities.KnowledgeChunk.filter(
+                    { project_id: project.id },
+                    { sort: "seq", limit: 400 },
+                  ).catch(() => []),
+                ]);
+                const memories = asList(memoryRecords).filter(
+                  (memory) => !memory.project_id || memory.project_id === project.id,
+                );
+                const ranked = rankChunks(query, asList(chunkRecords), 5);
+                projectBlock = [buildMemoryBlock(memories), buildKnowledgeBlock(project, ranked)]
+                  .filter(Boolean)
+                  .join("\n\n");
+                projectCitations = ranked.map((chunk) => ({
+                  title: `${chunk.file_name}${typeof chunk.seq === "number" ? ` · part ${chunk.seq + 1}` : ""}`,
+                  url: `/projects/${project.id}`,
+                  domain: "Project knowledge",
+                  snippet: chunk.text.slice(0, 220),
+                }));
+                if (ranked.length) {
+                  send("step", {
+                    text: `Reading ${ranked.length} passage${ranked.length === 1 ? "" : "s"} from ${project.name}`,
+                  });
+                }
+              } else {
+                const memoryRecords = await base44.entities.Memory.list({ limit: 100 }).catch(() => []);
+                projectBlock = buildMemoryBlock(
+                  asList(memoryRecords).filter((memory) => !memory.project_id),
+                );
               }
 
               let sources = [];
@@ -160,13 +205,17 @@ export const Route = createFileRoute("/api/chat")({
                   const take = deep ? 8 : 4;
                   send("step", { text: `Reading ${Math.min(found.length, take)} of ${found.length} sources` });
                   sources = await readPages(found, take);
-                  send(
-                    "sources",
-                    sources.map(({ content: _content, ...rest }) => rest),
-                  );
                 } else {
                   send("step", { text: "No live results — answering from model knowledge" });
                 }
+              }
+
+              const allSources = [...projectCitations, ...sources];
+              if (allSources.length) {
+                send(
+                  "sources",
+                  allSources.map(({ content: _content, ...rest }) => rest),
+                );
               }
 
               const { system, sourceBlock } = buildPrompt({
@@ -175,7 +224,9 @@ export const Route = createFileRoute("/api/chat")({
                 attached: texts,
                 persona: agent ? { name: agent.name, instructions: agent.instructions } : null,
               });
-              const userContent = [attachBlock, sourceBlock, `QUESTION: ${query}`].filter(Boolean).join("\n\n---\n\n");
+              const userContent = [projectBlock, attachBlock, sourceBlock, `QUESTION: ${query}`]
+                .filter(Boolean)
+                .join("\n\n---\n\n");
               const turns = [...history, { role: "user", content: userContent, files }];
 
               // Token accounting for this run: real counts where providers report them.
@@ -230,7 +281,7 @@ export const Route = createFileRoute("/api/chat")({
                     ...history,
                     {
                       role: "user",
-                      content: [attachBlock, synth.sourceBlock, synth.answersBlock, `QUESTION: ${query}`]
+                      content: [projectBlock, attachBlock, synth.sourceBlock, synth.answersBlock, `QUESTION: ${query}`]
                         .filter(Boolean)
                         .join("\n\n---\n\n"),
                       files,
@@ -266,7 +317,7 @@ export const Route = createFileRoute("/api/chat")({
                 thread_id: thread.id,
                 role: "assistant",
                 content: text,
-                sources: sources.map(({ content: _content, ...rest }) => rest),
+                sources: allSources.map(({ content: _content, ...rest }) => rest),
                 follow_ups: followUps,
                 model_id: answeredBy.id,
                 model_name: answeredBy.name,
@@ -283,6 +334,7 @@ export const Route = createFileRoute("/api/chat")({
                 auto_route: wantsAuto,
                 message_count: (thread.message_count ?? 0) + 2,
                 ...(agent ? { agent_id: agent.id } : {}),
+                ...(project ? { project_id: project.id } : {}),
               });
 
               await logUsage(base44, {
