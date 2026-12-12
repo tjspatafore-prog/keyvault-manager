@@ -1,6 +1,6 @@
 import MessageBlock from "./MessageBlock";
 
-export default function Conversation({ messages, steps, streaming, error, onFollowUp, onBranch }) {
+export default function Conversation({ messages, steps, streaming, error, onFollowUp, onBranch, onSaveAsset }) {
   return (
     <div className="mx-auto w-full max-w-[840px] space-y-4 px-4 py-6">
       {messages.map((message, index) => (
@@ -11,6 +11,7 @@ export default function Conversation({ messages, steps, streaming, error, onFoll
           streaming={streaming && index === messages.length - 1 && message.role === "assistant"}
           onFollowUp={onFollowUp}
           onBranch={onBranch}
+          onSaveAsset={onSaveAsset}
         />
       ))}
       {error ? (

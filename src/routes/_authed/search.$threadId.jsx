@@ -10,7 +10,7 @@ import SearchBar from "@/components/app/SearchBar";
 import ExportMenu from "@/components/export/ExportMenu";
 import { useAsk } from "@/hooks/useAsk";
 import { useModels } from "@/hooks/useModels";
-import { branchThread, getThread, shareAnswer } from "@/lib/server-fns";
+import { branchThread, getThread, saveAsset, shareAnswer } from "@/lib/server-fns";
 import { AUTO_MODEL, DEFAULT_FOCUS, resolveModel } from "@/lib/models";
 
 export const Route = createFileRoute("/_authed/search/$threadId")({
@@ -31,6 +31,7 @@ function ThreadPage() {
   const [pickedModel, setPickedModel] = useState(null);
   const [focus, setFocus] = useState(thread.focus_mode || DEFAULT_FOCUS);
   const [files, setFiles] = useState([]);
+  const [assetIds, setAssetIds] = useState([]);
   const [sharing, setSharing] = useState(false);
   const { messages, steps, streaming, error, ask } = useAsk({
     threadId: thread.id,
@@ -49,9 +50,28 @@ function ThreadPage() {
 
   const submit = async (text) => {
     setQuery("");
-    await ask({ query: text, modelId, focusMode: focus, attachments: files });
+    await ask({ query: text, modelId, focusMode: focus, attachments: files, assetIds });
     setFiles([]);
+    setAssetIds([]);
     queryClient.invalidateQueries({ queryKey: ["threads"] });
+  };
+
+  const saveMessage = async (message) => {
+    const title =
+      message.content
+        .split("\n")
+        .find((line) => line.trim())
+        ?.replace(/^#+\s*/, "")
+        .slice(0, 110) || "Saved answer";
+    try {
+      await saveAsset({
+        data: { title, content: message.content, kind: "answer", source: "thread", source_id: thread.id },
+      });
+      queryClient.invalidateQueries({ queryKey: ["assets"] });
+      toast.success("Saved to Studio as an asset");
+    } catch (err) {
+      toast.error(err?.message || "Could not save that asset.");
+    }
   };
 
   const branch = async (message) => {
@@ -132,6 +152,7 @@ function ThreadPage() {
           error={error}
           onFollowUp={submit}
           onBranch={branch}
+          onSaveAsset={saveMessage}
         />
       </div>
 
@@ -146,6 +167,8 @@ function ThreadPage() {
           onFocusChange={setFocus}
           attachments={files}
           onAttachmentsChange={setFiles}
+          assetIds={assetIds}
+          onAssetIdsChange={setAssetIds}
           busy={streaming}
         />
         <BudgetStrip modelId={modelId} focus={focus} />

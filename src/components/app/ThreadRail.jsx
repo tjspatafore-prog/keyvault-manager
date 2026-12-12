@@ -170,6 +170,14 @@ export default function ThreadRail({ threads = [], loading, onDelete, onNavigate
           Studio
         </Link>
         <Link
+          to="/find"
+          onClick={onNavigate}
+          className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-[12.5px] text-muted-foreground transition hover:bg-accent hover:text-foreground"
+        >
+          <Search className="size-4" />
+          Find
+        </Link>
+        <Link
           to="/import"
           onClick={onNavigate}
           className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-[12.5px] text-muted-foreground transition hover:bg-accent hover:text-foreground"

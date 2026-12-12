@@ -45,6 +45,7 @@ function HomePage() {
   const [pickedModel, setPickedModel] = useState(null);
   const [focus, setFocus] = useState(DEFAULT_FOCUS);
   const [files, setFiles] = useState([]);
+  const [assetIds, setAssetIds] = useState([]);
   const { models } = useModels();
   const { workspace } = useWorkspace();
   const modelId = pickedModel ?? AUTO_MODEL;
@@ -69,8 +70,10 @@ function HomePage() {
       agentId: agent?.id ?? null,
       projectId: project?.id ?? null,
       skillIds: skillParam ? [skillParam] : [],
+      assetIds,
     });
     setFiles([]);
+    setAssetIds([]);
     if (result.ok && result.threadId) {
       queryClient.invalidateQueries({ queryKey: ["threads"] });
       router.navigate({ to: "/search/$threadId", params: { threadId: result.threadId } });
@@ -149,6 +152,8 @@ function HomePage() {
           onFocusChange={setFocus}
           attachments={files}
           onAttachmentsChange={setFiles}
+          assetIds={assetIds}
+          onAssetIdsChange={setAssetIds}
           busy={streaming}
         />
         <BudgetStrip modelId={modelId} focus={focus} />

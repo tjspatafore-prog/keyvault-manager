@@ -5,6 +5,7 @@ import { normalizeModels, PROVIDERS, resolveModel } from "@/lib/models";
 import { DEFAULT_DAILY_LIMIT, DEFAULT_RUN_LIMIT, loadBudget } from "@/lib/budget";
 import { PACKS } from "@/lib/starter-packs";
 import { chunkText } from "@/lib/knowledge";
+import { scoreOf, snippetOf, termsOf } from "@/lib/find";
 
 const PROVIDER_IDS = Object.keys(PROVIDERS);
 
@@ -642,6 +643,109 @@ export const saveMemory = createServerFn({ method: "POST" })
       text: data.text,
       ...(data.project_id ? { project_id: data.project_id } : {}),
     });
+  });
+
+export const listAssets = createServerFn({ method: "GET" })
+  .middleware([requireUser])
+  .handler(async ({ context }) =>
+    asList(await context.getBase44().entities.Asset.list({ sort: "-created_date", limit: 100 })),
+  );
+
+export const saveAsset = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(
+    z.object({
+      title: z.string().trim().min(1).max(120),
+      content: z.string().min(1).max(60000),
+      kind: z.enum(["answer", "report", "table", "note"]).optional(),
+      source: z.string().max(30).optional(),
+      source_id: z.string().max(60).optional(),
+      agent_name: z.string().max(80).optional(),
+    }),
+  )
+  .handler(async ({ data, context }) => context.getBase44().entities.Asset.create(data));
+
+export const deleteAsset = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({ id: z.string() }))
+  .handler(async ({ data, context }) => {
+    await context
+      .getBase44()
+      .entities.Asset.delete(data.id)
+      .catch((error) => {
+        if (error?.status !== 404) throw error;
+      });
+    return { ok: true };
+  });
+
+/** Searches everything saved: threads, messages, deliverables, memories and assets. */
+export const searchAll = createServerFn({ method: "GET" })
+  .middleware([requireUser])
+  .validator(z.object({ q: z.string().trim().min(2).max(120) }))
+  .handler(async ({ data, context }) => {
+    const empty = { query: data.q, threads: [], messages: [], deliverables: [], memories: [], assets: [] };
+    const terms = termsOf(data.q);
+    if (!terms.length) return empty;
+
+    const base44 = context.getBase44();
+    const [threadRecords, messageRecords, deliverableRecords, memoryRecords, assetRecords] = await Promise.all([
+      base44.entities.Thread.list({ sort: "-updated_date", limit: 100 }),
+      base44.entities.Message.list({ sort: "-created_date", limit: 300 }),
+      base44.entities.Deliverable.list({ sort: "-created_date", limit: 60 }),
+      base44.entities.Memory.list({ sort: "-created_date", limit: 200 }),
+      base44.entities.Asset.list({ sort: "-created_date", limit: 100 }),
+    ]);
+
+    const threads = asList(threadRecords);
+    const titles = new Map(threads.map((thread) => [thread.id, thread.title]));
+
+    const pick = (items, mapper) =>
+      items
+        .map(mapper)
+        .filter((item) => item && item.score > 0)
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 8)
+        .map(({ score: _score, ...rest }) => rest);
+
+    return {
+      query: data.q,
+      threads: pick(threads, (thread) => {
+        const score = scoreOf(thread.title, terms) + scoreOf(thread.preview, terms) * 0.5;
+        return {
+          id: thread.id,
+          title: thread.title,
+          snippet: snippetOf(thread.preview || thread.title, data.q),
+          score,
+        };
+      }),
+      messages: pick(asList(messageRecords), (message) => ({
+        id: message.id,
+        thread_id: message.thread_id,
+        thread_title: titles.get(message.thread_id) ?? "Conversation",
+        role: message.role,
+        snippet: snippetOf(message.content, data.q),
+        score: scoreOf(message.content, terms),
+      })),
+      deliverables: pick(asList(deliverableRecords), (item) => ({
+        id: item.id,
+        agent_id: item.agent_id,
+        title: item.title || item.task,
+        snippet: snippetOf(item.content, data.q),
+        score: scoreOf(`${item.title ?? ""} ${item.task ?? ""}`, terms) + scoreOf(item.content, terms),
+      })),
+      memories: pick(asList(memoryRecords), (memory) => ({
+        id: memory.id,
+        snippet: snippetOf(memory.text, data.q),
+        score: scoreOf(memory.text, terms),
+      })),
+      assets: pick(asList(assetRecords), (asset) => ({
+        id: asset.id,
+        title: asset.title,
+        kind: asset.kind ?? "answer",
+        snippet: snippetOf(asset.content, data.q),
+        score: scoreOf(`${asset.title ?? ""}`, terms) + scoreOf(asset.content, terms),
+      })),
+    };
   });
 
 export const listSkills = createServerFn({ method: "GET" })

@@ -1,12 +1,17 @@
-import { Link, createFileRoute } from "@tanstack/react-router";
-import { ArrowUpRight, Layers } from "lucide-react";
+import { Link, createFileRoute, useRouter } from "@tanstack/react-router";
+import { ArrowUpRight, Layers, Trash2 } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
 import ExportMenu from "@/components/export/ExportMenu";
 import { excerpt } from "@/lib/export/parse";
-import { listAllDeliverables } from "@/lib/server-fns";
+import { deleteAsset, listAllDeliverables, listAssets } from "@/lib/server-fns";
 
 export const Route = createFileRoute("/_authed/studio")({
   ssr: false,
-  loader: () => listAllDeliverables(),
+  loader: async () => {
+    const [deliverables, assets] = await Promise.all([listAllDeliverables(), listAssets()]);
+    return { deliverables, assets };
+  },
   head: () => ({ meta: [{ title: "Studio · BYOK" }] }),
   component: StudioPage,
 });
@@ -18,7 +23,18 @@ const STATUS_STYLES = {
 };
 
 function StudioPage() {
-  const assets = Route.useLoaderData();
+  const { deliverables, assets } = Route.useLoaderData();
+  const router = useRouter();
+
+  const remove = async (asset) => {
+    try {
+      await deleteAsset({ data: { id: asset.id } });
+      await router.invalidate();
+      toast.success("Asset deleted");
+    } catch (err) {
+      toast.error(err?.message || "Could not delete that asset.");
+    }
+  };
 
   return (
     <div className="scrollbar-slim flex-1 overflow-y-auto">
@@ -32,10 +48,50 @@ function StudioPage() {
           the same document, four ways.
         </p>
 
-        {assets.length === 0 ? (
+        {assets.length ? (
+          <section className="mt-6">
+            <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground">
+              Saved assets · {assets.length}
+            </p>
+            <div className="mt-2 divide-y divide-border overflow-hidden rounded-xl border border-border bg-card/50">
+              {assets.map((asset) => (
+                <div key={asset.id} className="flex items-center justify-between gap-3 px-4 py-2.5">
+                  <div className="min-w-0">
+                    <p className="flex items-center gap-2">
+                      <span className="shrink-0 font-mono text-[9px] uppercase tracking-[0.12em] text-primary">
+                        {asset.kind ?? "answer"}
+                      </span>
+                      <span className="truncate text-[12.5px] font-medium text-foreground">{asset.title}</span>
+                    </p>
+                    <p className="mt-0.5 font-mono text-[9.5px] uppercase tracking-[0.12em] text-muted-foreground">
+                      {new Date(asset.created_date).toLocaleDateString("en-US")}
+                      {asset.agent_name ? ` · ${asset.agent_name}` : ""}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <ExportMenu title={asset.title} markdown={asset.content} />
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label={`Delete ${asset.title}`}
+                      onClick={() => remove(asset)}
+                      className="text-muted-foreground hover:text-destructive"
+                    >
+                      <Trash2 className="size-4" />
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        ) : null}
+
+        <p className="mt-6 font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground">Deliverables</p>
+
+        {deliverables.length === 0 ? (
           <div className="mt-6 rounded-xl border border-dashed border-border bg-card/40 px-5 py-10 text-center">
             <Layers className="mx-auto size-5 text-muted-foreground" />
-            <p className="mt-2 text-[13px] font-medium text-foreground">No assets yet</p>
+            <p className="mt-2 text-[13px] font-medium text-foreground">No deliverables yet</p>
             <p className="mx-auto mt-1 max-w-[44ch] text-[12.5px] leading-relaxed text-muted-foreground">
               Run a task on any agent and the finished document lands here, ready to export.
             </p>
@@ -49,7 +105,7 @@ function StudioPage() {
           </div>
         ) : (
           <div className="mt-5 grid gap-3 sm:grid-cols-2">
-            {assets.map((asset) => (
+            {deliverables.map((asset) => (
               <article
                 key={asset.id}
                 className="flex flex-col rounded-xl border border-border bg-card/60 p-4 transition hover:border-primary/40"

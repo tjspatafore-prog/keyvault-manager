@@ -20,6 +20,7 @@ export function useAsk({ threadId: initialThreadId = null, initialMessages = [] 
     agentId = null,
     projectId = null,
     skillIds = [],
+    assetIds = [],
   }) => {
     setError(null);
     setSteps([]);
@@ -51,6 +52,7 @@ export function useAsk({ threadId: initialThreadId = null, initialMessages = [] 
           agentId,
           projectId,
           skillIds,
+          assetIds,
         }),
       });
 

@@ -4,8 +4,10 @@ import { useKeys } from "@/hooks/useKeys";
 import { useModels } from "@/hooks/useModels";
 import { AUTO_MODEL, PROVIDERS, resolveModel } from "@/lib/models";
 import { routeModel } from "@/lib/router";
+import AssetPicker from "./AssetPicker";
 import AttachmentBar from "./AttachmentBar";
 import FocusChips from "./FocusChips";
+import ReferenceBar from "./ReferenceBar";
 import KeyStatusPill from "./KeyStatusPill";
 import ModelPicker from "./ModelPicker";
 
@@ -19,6 +21,8 @@ export default function SearchBar({
   onFocusChange,
   attachments = [],
   onAttachmentsChange,
+  assetIds = [],
+  onAssetIdsChange,
   busy,
 }) {
   const { keys } = useKeys();
@@ -39,6 +43,7 @@ export default function SearchBar({
     <div className="w-full">
       <div className="rounded-2xl border border-border bg-card/80 p-2 shadow-[0_24px_60px_-30px_rgba(0,0,0,0.9)] backdrop-blur-xl transition focus-within:border-primary/45 focus-within:shadow-[0_0_28px_hsl(var(--primary)/0.18)]">
         <AttachmentBar files={attachments} onChange={onAttachmentsChange} disabled={busy} />
+        {onAssetIdsChange ? <ReferenceBar assetIds={assetIds} onChange={onAssetIdsChange} /> : null}
         <textarea
           rows={1}
           value={value}
@@ -63,6 +68,7 @@ export default function SearchBar({
               focus={focus}
             />
             <FocusChips focus={focus} onChange={onFocusChange} />
+            {onAssetIdsChange ? <AssetPicker assetIds={assetIds} onChange={onAssetIdsChange} /> : null}
           </div>
           <div className="flex items-center gap-2">
             <KeyStatusPill keys={keys} className="hidden sm:flex" />

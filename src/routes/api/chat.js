@@ -37,6 +37,9 @@ export const Route = createFileRoute("/api/chat")({
         const threadId = body.threadId ? String(body.threadId) : null;
         const agentId = body.agentId ? String(body.agentId) : null;
         const projectId = body.projectId ? String(body.projectId) : null;
+        const assetIds = Array.isArray(body.assetIds)
+          ? body.assetIds.filter((id) => typeof id === "string").slice(0, 6)
+          : [];
 
         if (!query) return Response.json({ error: "Ask a question first." }, { status: 400 });
 
@@ -206,6 +209,35 @@ export const Route = createFileRoute("/api/chat")({
                 );
               }
 
+              let assetBlock = "";
+              const assetCitations = [];
+              if (assetIds.length) {
+                const records = asList(
+                  await base44.entities.Asset.filter({ id: { $in: assetIds } }, { limit: 6 }),
+                );
+                let budget = 16000;
+                const parts = [];
+                for (const asset of records) {
+                  if (budget <= 0) break;
+                  const text = String(asset.content ?? "").slice(0, budget);
+                  if (!text) continue;
+                  budget -= text.length;
+                  parts.push(`ASSET — ${asset.title}\n${text}`);
+                  assetCitations.push({
+                    title: asset.title,
+                    url: "/studio",
+                    domain: "Saved asset",
+                    snippet: text.slice(0, 200),
+                  });
+                }
+                if (parts.length) {
+                  assetBlock = `SAVED ASSETS THE USER REFERENCED\n\n${parts.join("\n\n---\n\n")}`;
+                  send("step", {
+                    text: `Reading ${parts.length} saved asset${parts.length === 1 ? "" : "s"}`,
+                  });
+                }
+              }
+
               let sources = [];
               if (focusMode !== "writing") {
                 const deep = focusMode === "deep";
@@ -230,7 +262,7 @@ export const Route = createFileRoute("/api/chat")({
                 }
               }
 
-              const allSources = [...projectCitations, ...sources];
+              const allSources = [...assetCitations, ...projectCitations, ...sources];
               if (allSources.length) {
                 send(
                   "sources",
@@ -245,7 +277,7 @@ export const Route = createFileRoute("/api/chat")({
                 persona: agent ? { name: agent.name, instructions: agent.instructions } : null,
                 skills: skillBlock,
               });
-              const rawUserContent = [projectBlock, attachBlock, sourceBlock, `QUESTION: ${query}`]
+              const rawUserContent = [projectBlock, assetBlock, attachBlock, sourceBlock, `QUESTION: ${query}`]
                 .filter(Boolean)
                 .join("\n\n---\n\n");
               const userContent = shield ? shield.mask(rawUserContent) : rawUserContent;

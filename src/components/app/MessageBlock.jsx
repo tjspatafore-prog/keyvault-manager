@@ -1,12 +1,12 @@
 import { useState } from "react";
-import { GitBranch } from "lucide-react";
+import { BookmarkPlus, GitBranch } from "lucide-react";
 import FollowUps from "./FollowUps";
 import Markdown from "./Markdown";
 import MessageMeta from "./MessageMeta";
 import SourcesPanel from "./SourcesPanel";
 import StreamSteps from "./StreamSteps";
 
-export default function MessageBlock({ message, steps, streaming, onFollowUp, onBranch }) {
+export default function MessageBlock({ message, steps, streaming, onFollowUp, onBranch, onSaveAsset }) {
   const [activeCite, setActiveCite] = useState(null);
 
   if (message.role === "user") {
@@ -31,16 +31,28 @@ export default function MessageBlock({ message, steps, streaming, onFollowUp, on
       <SourcesPanel sources={message.sources} active={activeCite} onSelect={setActiveCite} />
       {!streaming ? <MessageMeta message={message} /> : null}
       {!streaming ? <FollowUps items={message.follow_ups} onPick={onFollowUp} /> : null}
-      {!streaming && onBranch && message.id && !String(message.id).startsWith("pending") ? (
-        <div className="mt-3 border-t border-border pt-2">
-          <button
-            type="button"
-            onClick={() => onBranch(message)}
-            className="flex items-center gap-1.5 font-mono text-[9.5px] uppercase tracking-[0.14em] text-muted-foreground transition hover:text-foreground"
-          >
-            <GitBranch className="size-3" />
-            Branch from here
-          </button>
+      {!streaming && message.id && !String(message.id).startsWith("pending") ? (
+        <div className="mt-3 flex flex-wrap items-center gap-4 border-t border-border pt-2">
+          {onBranch ? (
+            <button
+              type="button"
+              onClick={() => onBranch(message)}
+              className="flex items-center gap-1.5 font-mono text-[9.5px] uppercase tracking-[0.14em] text-muted-foreground transition hover:text-foreground"
+            >
+              <GitBranch className="size-3" />
+              Branch from here
+            </button>
+          ) : null}
+          {onSaveAsset ? (
+            <button
+              type="button"
+              onClick={() => onSaveAsset(message)}
+              className="flex items-center gap-1.5 font-mono text-[9.5px] uppercase tracking-[0.14em] text-muted-foreground transition hover:text-foreground"
+            >
+              <BookmarkPlus className="size-3" />
+              Save as asset
+            </button>
+          ) : null}
         </div>
       ) : null}
     </div>
