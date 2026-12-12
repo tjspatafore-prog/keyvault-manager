@@ -1,5 +1,18 @@
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
-import { BarChart3, Bot, Brain, Compass, FolderKanban, LogOut, Plus, Settings2, Sparkles, Trash2 } from "lucide-react";
+import {
+  BarChart3,
+  Bot,
+  Brain,
+  Compass,
+  FolderKanban,
+  LogOut,
+  Plus,
+  Search,
+  Settings2,
+  Sparkles,
+  Swords,
+  Trash2,
+} from "lucide-react";
 import { formatDistanceToNowStrict } from "date-fns";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -7,7 +20,7 @@ import { useAuth } from "@/lib/AuthContext";
 import { useKeys } from "@/hooks/useKeys";
 import KeyStatusPill from "./KeyStatusPill";
 
-export default function ThreadRail({ threads = [], loading, onDelete, onNavigate }) {
+export default function ThreadRail({ threads = [], loading, onDelete, onNavigate, onOpenCommand }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const navigate = useNavigate();
   const { user, logout } = useAuth();
@@ -35,6 +48,18 @@ export default function ThreadRail({ threads = [], loading, onDelete, onNavigate
             <Plus className="size-4" />
             New search
           </Link>
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={onOpenCommand}
+          className="mt-2 w-full justify-between rounded-lg border-border bg-card/40 px-2.5 font-normal text-muted-foreground"
+        >
+          <span className="flex items-center gap-2">
+            <Search className="size-3.5" />
+            Jump to…
+          </span>
+          <span className="font-mono text-[10px]">⌘K</span>
         </Button>
       </div>
 
@@ -125,6 +150,14 @@ export default function ThreadRail({ threads = [], loading, onDelete, onNavigate
         >
           <Sparkles className="size-4" />
           Skills
+        </Link>
+        <Link
+          to="/arena"
+          onClick={onNavigate}
+          className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-[12.5px] text-muted-foreground transition hover:bg-accent hover:text-foreground"
+        >
+          <Swords className="size-4" />
+          Arena
         </Link>
         <Link
           to="/usage"

@@ -82,10 +82,14 @@ export const Route = createFileRoute("/api/chat")({
         const agent = agentRecordId
           ? await base44.entities.Agent.get(agentRecordId).catch(() => null)
           : null;
-        const agentSkillIds = skillIds(agent);
-        const agentSkillBlock = agentSkillIds.length
+        // Skills come from the agent and from the command surface (/skill).
+        const pickedSkillIds = Array.isArray(body.skillIds)
+          ? body.skillIds.filter((id) => typeof id === "string").slice(0, 6)
+          : [];
+        const skillIdsToLoad = [...new Set([...skillIds(agent), ...pickedSkillIds])];
+        const skillBlock = skillIdsToLoad.length
           ? buildSkillBlock(
-              asList(await base44.entities.Skill.filter({ id: { $in: agentSkillIds } }, { limit: 12 })),
+              asList(await base44.entities.Skill.filter({ id: { $in: skillIdsToLoad } }, { limit: 12 })),
             )
           : "";
         const focusMode = FOCUS_MODES.includes(body.focusMode)
@@ -229,12 +233,8 @@ export const Route = createFileRoute("/api/chat")({
                 focusMode,
                 sources,
                 attached: texts,
-                persona: agent
-                  ? {
-                      name: agent.name,
-                      instructions: [agent.instructions, agentSkillBlock].filter(Boolean).join("\n\n"),
-                    }
-                  : null,
+                persona: agent ? { name: agent.name, instructions: agent.instructions } : null,
+                skills: skillBlock,
               });
               const userContent = [projectBlock, attachBlock, sourceBlock, `QUESTION: ${query}`]
                 .filter(Boolean)

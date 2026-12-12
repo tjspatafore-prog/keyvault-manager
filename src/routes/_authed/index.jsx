@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, createFileRoute, useRouter } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { Bot, FolderOpen, X } from "lucide-react";
@@ -17,6 +17,9 @@ export const Route = createFileRoute("/_authed/")({
   validateSearch: (search) => ({
     agent: typeof search?.agent === "string" ? search.agent : undefined,
     project: typeof search?.project === "string" ? search.project : undefined,
+    skill: typeof search?.skill === "string" ? search.skill : undefined,
+    q: typeof search?.q === "string" ? search.q : undefined,
+    t: typeof search?.t === "string" ? search.t : undefined,
   }),
   loader: async () => {
     const [agents, projects] = await Promise.all([listAgents(), listProjects()]);
@@ -28,7 +31,13 @@ export const Route = createFileRoute("/_authed/")({
 
 function HomePage() {
   const { agents, projects } = Route.useLoaderData();
-  const { agent: agentParam, project: projectParam } = Route.useSearch();
+  const {
+    agent: agentParam,
+    project: projectParam,
+    skill: skillParam,
+    q: presetQuery,
+    t: presetToken,
+  } = Route.useSearch();
   const agent = agents.find((item) => item.id === agentParam) ?? null;
   const project = projects.find((item) => item.id === projectParam) ?? null;
 
@@ -59,6 +68,7 @@ function HomePage() {
       attachments: files,
       agentId: agent?.id ?? null,
       projectId: project?.id ?? null,
+      skillIds: skillParam ? [skillParam] : [],
     });
     setFiles([]);
     if (result.ok && result.threadId) {
@@ -66,6 +76,15 @@ function HomePage() {
       router.navigate({ to: "/search/$threadId", params: { threadId: result.threadId } });
     }
   };
+
+  // A question sent from the command surface arrives as a search param.
+  const presetHandled = useRef(null);
+  useEffect(() => {
+    const key = `${presetQuery ?? ""}|${presetToken ?? ""}`;
+    if (!presetQuery || presetHandled.current === key) return;
+    presetHandled.current = key;
+    submit(presetQuery);
+  }, [presetQuery, presetToken]);
 
   const active = messages.length > 0 || streaming;
 

@@ -4,10 +4,12 @@ import { KeyRound, Menu } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import ThreadRail from "./ThreadRail";
+import Omnibar from "@/components/omnibar/Omnibar";
 import { useThreads } from "@/hooks/useThreads";
 
 export default function AppShell({ children }) {
   const [open, setOpen] = useState(false);
+  const [commandOpen, setCommandOpen] = useState(false);
   const { threads, isLoading, removeThread } = useThreads();
 
   const rail = (
@@ -16,6 +18,10 @@ export default function AppShell({ children }) {
       loading={isLoading}
       onDelete={removeThread}
       onNavigate={() => setOpen(false)}
+      onOpenCommand={() => {
+        setOpen(false);
+        setCommandOpen(true);
+      }}
     />
   );
 
@@ -47,6 +53,8 @@ export default function AppShell({ children }) {
 
         <main className="flex min-h-0 flex-1 flex-col">{children}</main>
       </div>
+
+      <Omnibar open={commandOpen} onOpenChange={setCommandOpen} />
     </div>
   );
 }

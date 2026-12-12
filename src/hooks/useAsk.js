@@ -12,7 +12,15 @@ export function useAsk({ threadId: initialThreadId = null, initialMessages = [] 
   const [error, setError] = useState(null);
   const threadRef = useRef(initialThreadId);
 
-  const ask = useCallback(async ({ query, modelId, focusMode, attachments = [], agentId = null, projectId = null }) => {
+  const ask = useCallback(async ({
+    query,
+    modelId,
+    focusMode,
+    attachments = [],
+    agentId = null,
+    projectId = null,
+    skillIds = [],
+  }) => {
     setError(null);
     setSteps([]);
     setStreaming(true);
@@ -42,6 +50,7 @@ export function useAsk({ threadId: initialThreadId = null, initialMessages = [] 
           attachments,
           agentId,
           projectId,
+          skillIds,
         }),
       });
 

@@ -1,0 +1,65 @@
+{
+  "name": "ArenaVote",
+  "type": "object",
+  "properties": {
+    "prompt": {
+      "type": "string"
+    },
+    "model_a_id": {
+      "type": "string"
+    },
+    "model_a_name": {
+      "type": "string"
+    },
+    "answer_a": {
+      "type": "string"
+    },
+    "model_b_id": {
+      "type": "string"
+    },
+    "model_b_name": {
+      "type": "string"
+    },
+    "answer_b": {
+      "type": "string"
+    },
+    "cost_a": {
+      "type": "number"
+    },
+    "cost_b": {
+      "type": "number"
+    },
+    "winner": {
+      "type": "string",
+      "enum": [
+        "a",
+        "b",
+        "tie"
+      ],
+      "enumColors": [
+        "green",
+        "blue",
+        "gray"
+      ]
+    }
+  },
+  "required": [
+    "prompt",
+    "model_a_id",
+    "model_b_id"
+  ],
+  "rls": {
+    "read": {
+      "created_by_id": "{{user.id}}"
+    },
+    "create": {
+      "created_by_id": "{{user.id}}"
+    },
+    "update": {
+      "created_by_id": "{{user.id}}"
+    },
+    "delete": {
+      "created_by_id": "{{user.id}}"
+    }
+  }
+}

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { createFileRoute, notFound } from "@tanstack/react-router";
+import { Link, createFileRoute, notFound, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { Loader2, Share2 } from "lucide-react";
 import { toast } from "sonner";
@@ -9,7 +9,7 @@ import Conversation from "@/components/app/Conversation";
 import SearchBar from "@/components/app/SearchBar";
 import { useAsk } from "@/hooks/useAsk";
 import { useModels } from "@/hooks/useModels";
-import { getThread, shareAnswer } from "@/lib/server-fns";
+import { branchThread, getThread, shareAnswer } from "@/lib/server-fns";
 import { AUTO_MODEL, DEFAULT_FOCUS, resolveModel } from "@/lib/models";
 
 export const Route = createFileRoute("/_authed/search/$threadId")({
@@ -24,7 +24,8 @@ export const Route = createFileRoute("/_authed/search/$threadId")({
 });
 
 function ThreadPage() {
-  const { thread, messages: saved } = Route.useLoaderData();
+  const { thread, messages: saved, parent_title: parentTitle } = Route.useLoaderData();
+  const navigate = useNavigate();
   const [query, setQuery] = useState("");
   const [pickedModel, setPickedModel] = useState(null);
   const [focus, setFocus] = useState(thread.focus_mode || DEFAULT_FOCUS);
@@ -52,6 +53,16 @@ function ThreadPage() {
     queryClient.invalidateQueries({ queryKey: ["threads"] });
   };
 
+  const branch = async (message) => {
+    try {
+      const { id } = await branchThread({ data: { thread_id: thread.id, message_id: message.id } });
+      queryClient.invalidateQueries({ queryKey: ["threads"] });
+      navigate({ to: "/search/$threadId", params: { threadId: id } });
+    } catch (err) {
+      toast.error(err?.message || "Could not branch this thread.");
+    }
+  };
+
   const share = async () => {
     const answer = [...messages]
       .reverse()
@@ -77,6 +88,15 @@ function ThreadPage() {
           <p className="truncate font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
             {resolveModel(models, modelId).name} · {focus}
           </p>
+          {parentTitle ? (
+            <Link
+              to="/search/$threadId"
+              params={{ threadId: thread.parent_thread_id }}
+              className="font-mono text-[9.5px] uppercase tracking-[0.12em] text-primary hover:underline"
+            >
+              Branched from {parentTitle}
+            </Link>
+          ) : null}
         </div>
         <Button
           variant="outline"
@@ -97,6 +117,7 @@ function ThreadPage() {
           streaming={streaming}
           error={error}
           onFollowUp={submit}
+          onBranch={branch}
         />
       </div>
 

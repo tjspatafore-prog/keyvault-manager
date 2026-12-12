@@ -25,7 +25,7 @@ function sourceBlockFor(sources, withSources) {
     .join("\n\n");
 }
 
-export function buildPrompt({ focusMode, sources, attached = [], persona = null }) {
+export function buildPrompt({ focusMode, sources, attached = [], persona = null, skills = "" }) {
   const deep = focusMode === "deep";
   const withSources = focusMode !== "writing" && sources.length > 0;
 
@@ -41,6 +41,7 @@ export function buildPrompt({ focusMode, sources, attached = [], persona = null 
           .map((file) => file.name)
           .join(", ")}). Their contents appear before the question; treat them as primary evidence for anything about the user's own material.`
       : "",
+    skills,
     CITATION_RULES,
     deep ? DEEP_SHAPE_RULES : SHAPE_RULES,
   ]

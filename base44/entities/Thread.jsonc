@@ -41,6 +41,12 @@
     "message_count": {
       "type": "number",
       "default": 0
+    },
+    "parent_thread_id": {
+      "type": "string"
+    },
+    "branch_from_message_id": {
+      "type": "string"
     }
   },
   "required": [

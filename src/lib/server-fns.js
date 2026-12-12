@@ -74,8 +74,86 @@ export const getThread = createServerFn({ method: "GET" })
     const messages = asList(
       await base44.entities.Message.filter({ thread_id: data.id }, { sort: "created_date", limit: 200 }),
     );
-    return { thread, messages };
+    const parent = thread.parent_thread_id
+      ? await base44.entities.Thread.get(thread.parent_thread_id).catch(() => null)
+      : null;
+    return { thread, messages, parent_title: parent?.title ?? null };
   });
+
+/** Copies a thread up to one message into a new branch, leaving the parent untouched. */
+export const branchThread = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({ thread_id: z.string(), message_id: z.string() }))
+  .handler(async ({ data, context }) => {
+    const base44 = context.getBase44();
+    const thread = await base44.entities.Thread.get(data.thread_id);
+    const messages = asList(
+      await base44.entities.Message.filter(
+        { thread_id: data.thread_id },
+        { sort: "created_date", limit: 200 },
+      ),
+    );
+    const index = messages.findIndex((message) => message.id === data.message_id);
+    if (index === -1) throw new Error("That message is no longer in this thread.");
+
+    const kept = messages.slice(0, index + 1);
+    const branch = await base44.entities.Thread.create({
+      title: `${thread.title} · branch`.slice(0, 90),
+      preview: thread.preview ?? "",
+      model_id: thread.model_id,
+      focus_mode: thread.focus_mode,
+      auto_route: thread.auto_route ?? false,
+      message_count: kept.length,
+      parent_thread_id: thread.id,
+      branch_from_message_id: data.message_id,
+      ...(thread.agent_id ? { agent_id: thread.agent_id } : {}),
+      ...(thread.project_id ? { project_id: thread.project_id } : {}),
+    });
+
+    if (kept.length) {
+      await base44.entities.Message.bulkCreate(
+        kept.map((message) => ({
+          thread_id: branch.id,
+          role: message.role,
+          content: message.content,
+          model_id: message.model_id,
+          model_name: message.model_name,
+          focus_mode: message.focus_mode,
+          sources: message.sources ?? [],
+          follow_ups: message.follow_ups ?? [],
+          tokens_in: message.tokens_in ?? 0,
+          tokens_out: message.tokens_out ?? 0,
+          cost: message.cost ?? 0,
+        })),
+      );
+    }
+
+    return { id: branch.id };
+  });
+
+export const listArenaVotes = createServerFn({ method: "GET" })
+  .middleware([requireUser])
+  .handler(async ({ context }) =>
+    asList(await context.getBase44().entities.ArenaVote.list({ sort: "-created_date", limit: 20 })),
+  );
+
+export const saveArenaVote = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(
+    z.object({
+      prompt: z.string().min(1).max(8000),
+      model_a_id: z.string(),
+      model_a_name: z.string(),
+      answer_a: z.string().max(200000),
+      model_b_id: z.string(),
+      model_b_name: z.string(),
+      answer_b: z.string().max(200000),
+      cost_a: z.number().optional(),
+      cost_b: z.number().optional(),
+      winner: z.enum(["a", "b", "tie"]),
+    }),
+  )
+  .handler(async ({ data, context }) => context.getBase44().entities.ArenaVote.create(data));
 
 export const deleteThread = createServerFn({ method: "POST" })
   .middleware([requireUser])
