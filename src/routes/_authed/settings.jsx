@@ -5,9 +5,11 @@ import { ExternalLink, Loader2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import BudgetCard from "@/components/app/BudgetCard";
 import ModelCatalogCard from "@/components/app/ModelCatalogCard";
+import WorkspaceCard from "@/components/app/WorkspaceCard";
 import { useKeys } from "@/hooks/useKeys";
-import { deleteKey, saveKey } from "@/lib/server-fns";
+import { deleteKey, saveKey, testProviderKey } from "@/lib/server-fns";
 import { PROVIDERS } from "@/lib/models";
 import { cn } from "@/lib/utils";
 
@@ -41,6 +43,9 @@ function SettingsPage() {
           ))}
         </div>
 
+        <WorkspaceCard />
+        <BudgetCard />
+
         <ModelCatalogCard />
 
         <div className="mt-4 rounded-xl border border-border bg-card/50 p-4">
@@ -59,6 +64,7 @@ function SettingsPage() {
 function KeyRow({ id, provider, saved, loading }) {
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
+  const [test, setTest] = useState(null);
   const queryClient = useQueryClient();
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["keys"] });
@@ -90,6 +96,18 @@ function KeyRow({ id, provider, saved, loading }) {
     }
   };
 
+  const runTest = async () => {
+    setBusy(true);
+    setTest(null);
+    try {
+      setTest(await testProviderKey({ data: { provider: id } }));
+    } catch (err) {
+      setTest({ ok: false, message: err?.message || "Could not test that key." });
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <div className="rounded-xl border border-border bg-card/40 p-4">
       <div className="flex items-start justify-between gap-3">
@@ -99,6 +117,7 @@ function KeyRow({ id, provider, saved, loading }) {
             <p className="text-[13.5px] font-medium text-foreground">{provider.label}</p>
             <p className="font-mono text-[10.5px] text-muted-foreground">
               {loading ? "checking…" : saved ? `connected · ends in ${saved.last_four || "••••"}` : "not connected"}
+              {test ? (test.ok ? ` · ${test.latency_ms} ms` : ` · ${test.message}`) : ""}
             </p>
           </div>
         </div>
@@ -125,6 +144,11 @@ function KeyRow({ id, provider, saved, loading }) {
         <Button onClick={save} disabled={busy || value.trim().length < 12} className="shrink-0">
           {busy ? <Loader2 className="size-4 animate-spin" /> : saved ? "Replace" : "Save"}
         </Button>
+        {saved ? (
+          <Button variant="outline" onClick={runTest} disabled={busy} className="shrink-0">
+            Test
+          </Button>
+        ) : null}
         {saved ? (
           <Button
             variant="ghost"

@@ -4,6 +4,8 @@ import { normalizeModels, PROVIDERS, resolveModel } from "@/lib/models";
 import { buildDeliverablePrompt, buildPlanPrompt } from "@/lib/prompt.server";
 import { streamModel } from "@/lib/providers.server";
 import { readPages, searchWeb } from "@/lib/search.server";
+import { estimateRun } from "@/lib/cost";
+import { budgetBlock, loadBudget, logUsage } from "@/lib/budget";
 
 const asList = (result) => (Array.isArray(result) ? result : (result?.items ?? []));
 
@@ -42,6 +44,10 @@ export const Route = createFileRoute("/api/agent-run")({
             { status: 400 },
           );
         }
+
+        const runEstimate = estimateRun(model, { mode: "task", promptChars: task.length });
+        const blocked = budgetBlock(runEstimate, await loadBudget(base44));
+        if (blocked) return Response.json({ error: blocked }, { status: 400 });
 
         const focusMode = agent.focus_mode ?? "web";
         const encoder = new TextEncoder();
@@ -127,6 +133,14 @@ export const Route = createFileRoute("/api/agent-run")({
                 steps,
                 sources: sources.map(({ content: _content, ...rest }) => rest),
               });
+              await logUsage(base44, {
+                model,
+                mode: "task",
+                label: task.slice(0, 120),
+                inputTokens: runEstimate.inputTokens,
+                outputChars: content.length,
+              });
+
               send("done", { id: deliverable.id, title });
             } catch (error) {
               if (deliverableId) {

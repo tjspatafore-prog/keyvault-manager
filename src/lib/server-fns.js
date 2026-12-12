@@ -2,6 +2,8 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth-middleware";
 import { normalizeModels, PROVIDERS, resolveModel } from "@/lib/models";
+import { DEFAULT_DAILY_LIMIT, DEFAULT_RUN_LIMIT, loadBudget } from "@/lib/budget";
+import { PACKS } from "@/lib/starter-packs";
 
 const PROVIDER_IDS = Object.keys(PROVIDERS);
 
@@ -218,4 +220,104 @@ export const setPhaseStatus = createServerFn({ method: "POST" })
       await base44.entities.RoadmapPhase.create({ slug: data.slug, status: data.status });
     }
     return { ok: true };
+  });
+
+// Model-list endpoints: they prove the key works without spending tokens.
+const PROVIDER_TESTS = {
+  google: { url: (key) => `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`, headers: () => ({}) },
+  openai: { url: () => "https://api.openai.com/v1/models", headers: (key) => ({ Authorization: `Bearer ${key}` }) },
+  anthropic: {
+    url: () => "https://api.anthropic.com/v1/models",
+    headers: (key) => ({ "x-api-key": key, "anthropic-version": "2023-06-01" }),
+  },
+  grok: { url: () => "https://api.x.ai/v1/models", headers: (key) => ({ Authorization: `Bearer ${key}` }) },
+  kimi: { url: () => "https://api.moonshot.ai/v1/models", headers: (key) => ({ Authorization: `Bearer ${key}` }) },
+  qwen: {
+    url: () => "https://dashscope-intl.aliyuncs.com/compatible-mode/v1/models",
+    headers: (key) => ({ Authorization: `Bearer ${key}` }),
+  },
+};
+
+export const testProviderKey = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({ provider: z.enum(PROVIDER_IDS) }))
+  .handler(async ({ data, context }) => {
+    const base44 = context.getBase44();
+    const saved = asList(await base44.entities.ProviderKey.filter({ provider: data.provider }, { limit: 1 }))[0];
+    if (!saved?.api_key) return { ok: false, message: "No key saved for that provider yet." };
+
+    const target = PROVIDER_TESTS[data.provider];
+    const started = Date.now();
+    const response = await fetch(target.url(saved.api_key), {
+      headers: target.headers(saved.api_key),
+      signal: AbortSignal.timeout(12000),
+    }).catch(() => null);
+    const latency = Date.now() - started;
+
+    if (!response) return { ok: false, message: "Could not reach the provider. Check your connection and try again." };
+    if (response.status === 401 || response.status === 403) {
+      return { ok: false, message: "The provider rejected this key. Check it and save it again." };
+    }
+    if (!response.ok) return { ok: false, message: `The provider answered ${response.status}. Try again shortly.` };
+
+    return { ok: true, latency_ms: latency };
+  });
+
+export const getBudgetState = createServerFn({ method: "GET" })
+  .middleware([requireUser])
+  .handler(async ({ context }) => {
+    const budget = await loadBudget(context.getBase44());
+    return {
+      daily_limit: budget.daily_limit ?? DEFAULT_DAILY_LIMIT,
+      run_limit: budget.run_limit ?? DEFAULT_RUN_LIMIT,
+      today_spend: budget.today_spend,
+      today_runs: budget.today_runs,
+    };
+  });
+
+export const saveBudget = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(
+    z.object({
+      daily_limit: z.number().min(0).max(10000),
+      run_limit: z.number().min(0).max(10000),
+    }),
+  )
+  .handler(async ({ data, context }) => {
+    const base44 = context.getBase44();
+    const existing = asList(await base44.entities.BudgetSetting.list({ limit: 1 }))[0];
+    if (existing) await base44.entities.BudgetSetting.update(existing.id, data);
+    else await base44.entities.BudgetSetting.create(data);
+    return { ok: true };
+  });
+
+export const getWorkspace = createServerFn({ method: "GET" })
+  .middleware([requireUser])
+  .handler(async ({ context }) => asList(await context.getBase44().entities.WorkspaceSetting.list({ limit: 1 }))[0] ?? null);
+
+export const saveWorkspace = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(
+    z.object({
+      storage_mode: z.enum(["local", "synced"]).optional(),
+      setup_done: z.boolean().optional(),
+      starter_role: z.string().max(30).optional(),
+    }),
+  )
+  .handler(async ({ data, context }) => {
+    const base44 = context.getBase44();
+    const existing = asList(await base44.entities.WorkspaceSetting.list({ limit: 1 }))[0];
+    if (existing) return base44.entities.WorkspaceSetting.update(existing.id, data);
+    return base44.entities.WorkspaceSetting.create(data);
+  });
+
+export const applyStarterPack = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({ role: z.string().min(1).max(30) }))
+  .handler(async ({ data, context }) => {
+    const pack = PACKS[data.role];
+    if (!pack) throw new Error("That starter pack doesn't exist.");
+    const base44 = context.getBase44();
+    await base44.entities.Agent.bulkCreate(pack.map((agent) => ({ ...agent })));
+    return { created: pack.length };
   });

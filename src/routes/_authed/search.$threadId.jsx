@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Loader2, Share2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import BudgetStrip from "@/components/app/BudgetStrip";
 import Conversation from "@/components/app/Conversation";
 import SearchBar from "@/components/app/SearchBar";
 import { useAsk } from "@/hooks/useAsk";
@@ -112,6 +113,7 @@ function ThreadPage() {
           onAttachmentsChange={setFiles}
           busy={streaming}
         />
+        <BudgetStrip modelId={modelId} focus={focus} />
       </div>
     </div>
   );

@@ -5,6 +5,8 @@ import { buildPrompt, buildSynthesisPrompt, buildWorkerPrompt, splitFollowUps } 
 import { streamModel } from "@/lib/providers.server";
 import { loadAttachments } from "@/lib/attachments.server";
 import { readPages, searchWeb } from "@/lib/search.server";
+import { estimateRun } from "@/lib/cost";
+import { budgetBlock, loadBudget, logUsage } from "@/lib/budget";
 
 const FOCUS_MODES = ["web", "academic", "writing", "deep", "swarm"];
 // Providers whose chat API accepts images and PDFs directly.
@@ -90,6 +92,15 @@ export const Route = createFileRoute("/api/chat")({
         const attachBlock = texts
           .map((file) => `ATTACHED FILE — ${file.name}\n${file.text}`)
           .join("\n\n");
+
+        // Estimate first, refuse early: a heavy run must never start past the budget.
+        const runEstimate = estimateRun(model, {
+          mode: focusMode,
+          promptChars: query.length + attachBlock.length,
+          attachments: files.length + texts.length,
+        });
+        const blocked = budgetBlock(runEstimate, await loadBudget(base44));
+        if (blocked) return Response.json({ error: blocked }, { status: 400 });
 
         const encoder = new TextEncoder();
         const stream = new ReadableStream({
@@ -236,6 +247,14 @@ export const Route = createFileRoute("/api/chat")({
                 focus_mode: focusMode,
                 message_count: (thread.message_count ?? 0) + 2,
                 ...(agent ? { agent_id: agent.id } : {}),
+              });
+
+              await logUsage(base44, {
+                model,
+                mode: focusMode,
+                label: query.slice(0, 120),
+                inputTokens: runEstimate.inputTokens,
+                outputChars: text.length,
               });
 
               send("done", { text, followUps, threadId: thread.id, messageId: saved.id });

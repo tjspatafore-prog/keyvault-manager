@@ -1,0 +1,39 @@
+{
+  "name": "WorkspaceSetting",
+  "type": "object",
+  "properties": {
+    "storage_mode": {
+      "type": "string",
+      "enum": [
+        "local",
+        "synced"
+      ],
+      "enumColors": [
+        "gray",
+        "green"
+      ],
+      "default": "synced"
+    },
+    "setup_done": {
+      "type": "boolean",
+      "default": false
+    },
+    "starter_role": {
+      "type": "string"
+    }
+  },
+  "rls": {
+    "read": {
+      "created_by_id": "{{user.id}}"
+    },
+    "create": {
+      "created_by_id": "{{user.id}}"
+    },
+    "update": {
+      "created_by_id": "{{user.id}}"
+    },
+    "delete": {
+      "created_by_id": "{{user.id}}"
+    }
+  }
+}

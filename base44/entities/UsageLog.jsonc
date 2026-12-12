@@ -1,0 +1,41 @@
+{
+  "name": "UsageLog",
+  "type": "object",
+  "properties": {
+    "model_id": {
+      "type": "string"
+    },
+    "mode": {
+      "type": "string"
+    },
+    "label": {
+      "type": "string"
+    },
+    "tokens_in": {
+      "type": "number"
+    },
+    "tokens_out": {
+      "type": "number"
+    },
+    "cost": {
+      "type": "number"
+    }
+  },
+  "required": [
+    "cost"
+  ],
+  "rls": {
+    "read": {
+      "created_by_id": "{{user.id}}"
+    },
+    "create": {
+      "created_by_id": "{{user.id}}"
+    },
+    "update": {
+      "created_by_id": "{{user.id}}"
+    },
+    "delete": {
+      "created_by_id": "{{user.id}}"
+    }
+  }
+}

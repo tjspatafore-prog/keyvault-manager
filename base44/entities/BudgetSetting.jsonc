@@ -1,0 +1,28 @@
+{
+  "name": "BudgetSetting",
+  "type": "object",
+  "properties": {
+    "daily_limit": {
+      "type": "number",
+      "default": 5
+    },
+    "run_limit": {
+      "type": "number",
+      "default": 0.5
+    }
+  },
+  "rls": {
+    "read": {
+      "created_by_id": "{{user.id}}"
+    },
+    "create": {
+      "created_by_id": "{{user.id}}"
+    },
+    "update": {
+      "created_by_id": "{{user.id}}"
+    },
+    "delete": {
+      "created_by_id": "{{user.id}}"
+    }
+  }
+}
