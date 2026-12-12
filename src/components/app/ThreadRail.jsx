@@ -14,6 +14,7 @@ import {
   Swords,
   Trash2,
   Upload,
+  Users,
 } from "lucide-react";
 import { formatDistanceToNowStrict } from "date-fns";
 import { Button } from "@/components/ui/button";
@@ -176,6 +177,14 @@ export default function ThreadRail({ threads = [], loading, onDelete, onNavigate
         >
           <Search className="size-4" />
           Find
+        </Link>
+        <Link
+          to="/team"
+          onClick={onNavigate}
+          className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-[12.5px] text-muted-foreground transition hover:bg-accent hover:text-foreground"
+        >
+          <Users className="size-4" />
+          Team
         </Link>
         <Link
           to="/import"

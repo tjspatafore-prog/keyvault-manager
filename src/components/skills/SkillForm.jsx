@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { Switch } from "@/components/ui/switch";
 import { saveSkill } from "@/lib/server-fns";
 
 /** A reusable instruction bundle an agent can follow. */
@@ -13,6 +14,7 @@ export default function SkillForm({ skill, onSaved, onCancel }) {
     name: skill?.name ?? "",
     description: skill?.description ?? "",
     instructions: skill?.instructions ?? "",
+    visibility: skill?.visibility ?? "private",
   });
   const [saving, setSaving] = useState(false);
 
@@ -75,6 +77,17 @@ export default function SkillForm({ skill, onSaved, onCancel }) {
           onChange={(event) => set("instructions", event.target.value)}
           rows={6}
           placeholder="Cut every sentence that only restates the previous one. Prefer concrete nouns to abstractions. Keep paragraphs under four lines. Never open with 'In today's…'."
+        />
+      </div>
+
+      <div className="flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-2">
+        <div>
+          <p className="text-[12.5px] font-medium text-foreground">Share with team</p>
+          <p className="text-[11px] text-muted-foreground">Teammates can attach it to their agents; only you can edit it</p>
+        </div>
+        <Switch
+          checked={form.visibility === "team"}
+          onCheckedChange={(value) => set("visibility", value ? "team" : "private")}
         />
       </div>
 

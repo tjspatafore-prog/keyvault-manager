@@ -7,6 +7,7 @@ import { readPages, searchWeb } from "@/lib/search.server";
 import { estimateRun } from "@/lib/cost";
 import { budgetBlock, loadBudget, logUsage } from "@/lib/budget";
 import { buildSkillBlock, skillIds } from "@/lib/skills";
+import { resolveKeys } from "@/lib/team.server";
 
 const asList = (result) => (Array.isArray(result) ? result : (result?.items ?? []));
 
@@ -45,13 +46,12 @@ export const Route = createFileRoute("/api/agent-run")({
         const models = normalizeModels(asList(catalogPage)[0]?.models ?? []);
         const model = resolveModel(models, agent.model_id ?? "");
 
-        const keyRecords = asList(await base44.entities.ProviderKey.list({ limit: 20 }));
-        const keys = Object.fromEntries(
-          keyRecords.filter((record) => record.api_key).map((record) => [record.provider, record.api_key]),
-        );
+        const keys = await resolveKeys(base44);
         if (!keys[model.provider]) {
           return Response.json(
-            { error: `Add your ${PROVIDERS[model.provider].label} API key in settings, then run the agent.` },
+            {
+              error: `No ${PROVIDERS[model.provider].label} key available — add yours in settings or ask an admin for a team key.`,
+            },
             { status: 400 },
           );
         }

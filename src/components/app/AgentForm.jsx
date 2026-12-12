@@ -20,6 +20,7 @@ export default function AgentForm({ agent, models, skills = [], onSaved, onCance
     focus_mode: agent?.focus_mode ?? "web",
     super_agent: agent?.super_agent ?? false,
     skill_ids: agent?.skill_ids ?? [],
+    visibility: agent?.visibility ?? "private",
   });
   const [saving, setSaving] = useState(false);
 
@@ -124,6 +125,19 @@ export default function AgentForm({ agent, models, skills = [], onSaved, onCance
           </div>
           <Switch checked={form.super_agent} onCheckedChange={(value) => set("super_agent", value)} />
         </div>
+      </div>
+
+      <div className="flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-2">
+        <div>
+          <p className="text-[12.5px] font-medium text-foreground">Share with team</p>
+          <p className="text-[11px] text-muted-foreground">
+            Teammates can chat with it and run tasks; only you can edit it
+          </p>
+        </div>
+        <Switch
+          checked={form.visibility === "team"}
+          onCheckedChange={(value) => set("visibility", value ? "team" : "private")}
+        />
       </div>
 
       {skills.length ? (

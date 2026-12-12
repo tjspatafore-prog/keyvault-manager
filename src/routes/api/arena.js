@@ -4,6 +4,7 @@ import { normalizeModels, PROVIDERS, resolveModel } from "@/lib/models";
 import { streamModel } from "@/lib/providers.server";
 import { costOf, estimateRun } from "@/lib/cost";
 import { budgetBlock, loadBudget, logUsage } from "@/lib/budget";
+import { resolveKeys } from "@/lib/team.server";
 
 const asList = (result) => (Array.isArray(result) ? result : (result?.items ?? []));
 
@@ -31,15 +32,12 @@ export const Route = createFileRoute("/api/arena")({
           return Response.json({ error: "Pick two different models." }, { status: 400 });
         }
 
-        const keyRecords = asList(await base44.entities.ProviderKey.list({ limit: 20 }));
-        const keys = Object.fromEntries(
-          keyRecords.filter((record) => record.api_key).map((record) => [record.provider, record.api_key]),
-        );
+        const keys = await resolveKeys(base44);
         for (const model of [modelA, modelB]) {
           if (!keys[model.provider]) {
             return Response.json(
               {
-                error: `Add your ${PROVIDERS[model.provider].label} API key in settings, then run the arena.`,
+                error: `No ${PROVIDERS[model.provider].label} key available — add yours in settings or ask an admin for a team key.`,
               },
               { status: 400 },
             );

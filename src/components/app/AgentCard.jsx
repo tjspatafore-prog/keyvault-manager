@@ -3,7 +3,7 @@ import { Bot, MessageSquare, Pencil, Play, Trash2, Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { FOCUS_MODES, resolveModel } from "@/lib/models";
 
-export default function AgentCard({ agent, models, onEdit, onDelete }) {
+export default function AgentCard({ agent, models, onEdit, onDelete, canEdit = true }) {
   const model = resolveModel(models, agent.model_id ?? "");
   const focus = FOCUS_MODES.find((mode) => mode.id === (agent.focus_mode ?? "web"));
 
@@ -15,7 +15,10 @@ export default function AgentCard({ agent, models, onEdit, onDelete }) {
             {agent.name}
             {agent.super_agent ? <Zap className="size-3.5 shrink-0 text-primary" /> : null}
           </p>
-          <p className="mt-0.5 truncate font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground">
+          <p className="mt-0.5 flex items-center gap-1.5 truncate font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground">
+            {agent.visibility === "team" ? (
+              <span className="rounded border border-primary/40 px-1 text-primary">Team</span>
+            ) : null}
             {model.name} · {focus?.label ?? "Web"}
           </p>
         </div>
@@ -39,12 +42,16 @@ export default function AgentCard({ agent, models, onEdit, onDelete }) {
             Run task
           </Link>
         </Button>
-        <Button size="sm" variant="ghost" onClick={onEdit} aria-label={`Edit ${agent.name}`}>
-          <Pencil className="size-3.5" />
-        </Button>
-        <Button size="sm" variant="ghost" onClick={onDelete} aria-label={`Delete ${agent.name}`}>
-          <Trash2 className="size-3.5" />
-        </Button>
+        {canEdit ? (
+          <>
+            <Button size="sm" variant="ghost" onClick={onEdit} aria-label={`Edit ${agent.name}`}>
+              <Pencil className="size-3.5" />
+            </Button>
+            <Button size="sm" variant="ghost" onClick={onDelete} aria-label={`Delete ${agent.name}`}>
+              <Trash2 className="size-3.5" />
+            </Button>
+          </>
+        ) : null}
       </div>
     </div>
   );

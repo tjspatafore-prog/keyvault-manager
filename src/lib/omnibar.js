@@ -5,6 +5,7 @@ export const DESTINATIONS = [
   { to: "/agents", label: "Agents", hint: "Instructions, model and research mode" },
   { to: "/skills", label: "Skills", hint: "Reusable instruction bundles" },
   { to: "/projects", label: "Projects", hint: "Group chats, documents and memory" },
+  { to: "/team", label: "Team", hint: "Shared agents, skills, keys and projects" },
   { to: "/memory", label: "Memory", hint: "Facts injected into every prompt" },
   { to: "/arena", label: "Arena", hint: "Two models, one prompt, your vote" },
   { to: "/usage", label: "Usage", hint: "Spend per day and per model" },

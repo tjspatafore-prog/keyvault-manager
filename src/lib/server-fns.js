@@ -6,6 +6,7 @@ import { DEFAULT_DAILY_LIMIT, DEFAULT_RUN_LIMIT, loadBudget } from "@/lib/budget
 import { PACKS } from "@/lib/starter-packs";
 import { chunkText } from "@/lib/knowledge";
 import { scoreOf, snippetOf, termsOf } from "@/lib/find";
+import { syncVisibility, teamKeySummary } from "@/lib/team.server";
 
 const PROVIDER_IDS = Object.keys(PROVIDERS);
 
@@ -14,12 +15,74 @@ const asList = (result) => (Array.isArray(result) ? result : (result?.items ?? [
 export const listKeyStatus = createServerFn({ method: "GET" })
   .middleware([requireUser])
   .handler(async ({ context }) => {
-    const keys = asList(await context.getBase44().entities.ProviderKey.list({ limit: 50 }));
-    return keys.map((key) => ({
+    const base44 = context.getBase44();
+    const personal = asList(await base44.entities.ProviderKey.list({ limit: 50 })).map((key) => ({
       provider: key.provider,
       last_four: key.last_four ?? "",
+      scope: "personal",
       updated_date: key.updated_date,
     }));
+
+    const covered = new Set(personal.map((key) => key.provider));
+    const team = (await teamKeySummary(base44))
+      .filter((key) => key.member_access === "usage" && !covered.has(key.provider))
+      .map((key) => ({
+        provider: key.provider,
+        last_four: key.last_four,
+        label: key.label,
+        scope: "team",
+        updated_date: key.updated_date,
+      }));
+
+    return [...personal, ...team];
+  });
+
+export const listTeamKeys = createServerFn({ method: "GET" })
+  .middleware([requireUser])
+  .handler(async ({ context }) => teamKeySummary(context.getBase44()));
+
+export const saveTeamKey = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(
+    z.object({
+      provider: z.enum(PROVIDER_IDS),
+      label: z.string().trim().max(60).optional(),
+      api_key: z.string().trim().min(12).max(400),
+      member_access: z.enum(["usage", "none"]).optional(),
+    }),
+  )
+  .handler(async ({ data, context }) => {
+    if (context.user.role !== "admin") {
+      throw Object.assign(new Error("Only an admin can manage team keys."), { status: 403 });
+    }
+    const base44 = context.getBase44();
+    const patch = {
+      provider: data.provider,
+      api_key: data.api_key,
+      last_four: data.api_key.slice(-4),
+      label: data.label ?? "",
+      member_access: data.member_access ?? "usage",
+    };
+    const existing = asList(await base44.entities.TeamKey.filter({ provider: data.provider }, { limit: 1 }))[0];
+    if (existing) await base44.entities.TeamKey.update(existing.id, patch);
+    else await base44.entities.TeamKey.create(patch);
+    return { ok: true };
+  });
+
+export const deleteTeamKey = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({ id: z.string() }))
+  .handler(async ({ data, context }) => {
+    if (context.user.role !== "admin") {
+      throw Object.assign(new Error("Only an admin can manage team keys."), { status: 403 });
+    }
+    await context
+      .getBase44()
+      .entities.TeamKey.delete(data.id)
+      .catch((error) => {
+        if (error?.status !== 404) throw error;
+      });
+    return { ok: true };
   });
 
 export const saveKey = createServerFn({ method: "POST" })
@@ -279,6 +342,7 @@ const AgentInput = z.object({
   focus_mode: z.enum(FOCUS_IDS).optional(),
   super_agent: z.boolean().optional(),
   skill_ids: z.array(z.string()).max(12).optional(),
+  visibility: z.enum(["private", "team"]).optional(),
 });
 
 export const listAgents = createServerFn({ method: "GET" })
@@ -522,6 +586,7 @@ const ProjectInput = z.object({
   name: z.string().trim().min(1).max(80),
   description: z.string().trim().max(400).optional(),
   instructions: z.string().trim().max(4000).optional(),
+  visibility: z.enum(["private", "team"]).optional(),
 });
 
 export const saveProject = createServerFn({ method: "POST" })
@@ -529,8 +594,20 @@ export const saveProject = createServerFn({ method: "POST" })
   .validator(ProjectInput.extend({ id: z.string().optional() }))
   .handler(async ({ data: { id, ...patch }, context }) => {
     const base44 = context.getBase44();
-    if (id) return base44.entities.Project.update(id, patch);
-    return base44.entities.Project.create(patch);
+    const saved = id
+      ? await base44.entities.Project.update(id, patch)
+      : await base44.entities.Project.create(patch);
+
+    // Sharing a project shares everything inside it; unsharing takes it back.
+    if (patch.visibility) {
+      await Promise.all([
+        syncVisibility(base44.entities.ProjectFile, { project_id: saved.id }, patch.visibility),
+        syncVisibility(base44.entities.KnowledgeChunk, { project_id: saved.id }, patch.visibility),
+        syncVisibility(base44.entities.Memory, { project_id: saved.id }, patch.visibility),
+      ]);
+    }
+
+    return saved;
   });
 
 export const getProject = createServerFn({ method: "GET" })
@@ -591,11 +668,15 @@ export const addProjectDocument = createServerFn({ method: "POST" })
     const pieces = chunkText(data.text);
     if (!pieces.length) throw new Error("That document has no readable text.");
 
+    const project = await base44.entities.Project.get(data.project_id);
+    const visibility = project?.visibility === "team" ? "team" : "private";
+
     const file = await base44.entities.ProjectFile.create({
       project_id: data.project_id,
       name: data.name,
       chars: data.text.length,
       chunk_count: pieces.length,
+      visibility,
     });
     await base44.entities.KnowledgeChunk.bulkCreate(
       pieces.map((text, seq) => ({
@@ -604,6 +685,7 @@ export const addProjectDocument = createServerFn({ method: "POST" })
         file_name: data.name,
         seq,
         text,
+        visibility,
       })),
     );
     return { id: file.id, chunks: pieces.length };
@@ -639,8 +721,16 @@ export const saveMemory = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const base44 = context.getBase44();
     if (data.id) return base44.entities.Memory.update(data.id, { text: data.text });
+
+    let visibility = "private";
+    if (data.project_id) {
+      const project = await base44.entities.Project.get(data.project_id).catch(() => null);
+      visibility = project?.visibility === "team" ? "team" : "private";
+    }
+
     return base44.entities.Memory.create({
       text: data.text,
+      visibility,
       ...(data.project_id ? { project_id: data.project_id } : {}),
     });
   });
@@ -762,6 +852,7 @@ export const saveSkill = createServerFn({ method: "POST" })
       name: z.string().trim().min(1).max(60),
       description: z.string().trim().max(240).optional(),
       instructions: z.string().trim().min(20).max(8000),
+      visibility: z.enum(["private", "team"]).optional(),
     }),
   )
   .handler(async ({ data: { id, ...patch }, context }) => {

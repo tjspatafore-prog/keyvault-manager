@@ -12,6 +12,7 @@ import { budgetBlock, loadBudget, logUsage } from "@/lib/budget";
 import { routeModel } from "@/lib/router";
 import { streamWithFailover } from "@/lib/failover.server";
 import { createShield } from "@/lib/redact";
+import { resolveKeys } from "@/lib/team.server";
 
 const FOCUS_MODES = ["web", "academic", "writing", "deep", "swarm"];
 
@@ -47,12 +48,12 @@ export const Route = createFileRoute("/api/chat")({
         const catalogPage = await base44.entities.ModelCatalog.list({ limit: 1 }).catch(() => null);
         const models = normalizeModels(asList(catalogPage)[0]?.models ?? []);
 
-        const keyRecords = asList(await base44.entities.ProviderKey.list({ limit: 20 }));
-        const keys = Object.fromEntries(
-          keyRecords.filter((record) => record.api_key).map((record) => [record.provider, record.api_key]),
-        );
+        const keys = await resolveKeys(base44);
         if (!Object.keys(keys).length) {
-          return Response.json({ error: "Add a provider key in settings, then ask again." }, { status: 400 });
+          return Response.json(
+            { error: "Add a provider key in settings — or ask an admin for a team key — then ask again." },
+            { status: 400 },
+          );
         }
 
         const { texts, files, skipped } = await loadAttachments(
@@ -115,7 +116,9 @@ export const Route = createFileRoute("/api/chat")({
 
         if (!keys[model.provider]) {
           return Response.json(
-            { error: `Add your ${PROVIDERS[model.provider].label} API key in settings, then ask again.` },
+            {
+              error: `No ${PROVIDERS[model.provider].label} key available — add yours in settings or ask an admin for a team key.`,
+            },
             { status: 400 },
           );
         }

@@ -3,6 +3,7 @@ import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { Pencil, Plus, Sparkles, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import SkillForm from "@/components/skills/SkillForm";
+import { useAuth } from "@/lib/AuthContext";
 import { deleteSkill, listSkills } from "@/lib/server-fns";
 
 export const Route = createFileRoute("/_authed/skills")({
@@ -15,6 +16,7 @@ export const Route = createFileRoute("/_authed/skills")({
 function SkillsPage() {
   const skills = Route.useLoaderData();
   const router = useRouter();
+  const { user } = useAuth();
   const [editing, setEditing] = useState(null);
 
   const saved = async () => {
@@ -68,29 +70,38 @@ function SkillsPage() {
                 <div key={skill.id} className="group rounded-xl border border-border bg-card/60 p-4">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <p className="font-display text-[14px] font-semibold text-foreground">{skill.name}</p>
+                      <p className="flex items-center gap-1.5 font-display text-[14px] font-semibold text-foreground">
+                        {skill.name}
+                        {skill.visibility === "team" ? (
+                          <span className="rounded border border-primary/40 px-1 font-mono text-[9px] uppercase tracking-[0.1em] text-primary">
+                            Team
+                          </span>
+                        ) : null}
+                      </p>
                       {skill.description ? (
                         <p className="mt-0.5 text-[12px] text-muted-foreground">{skill.description}</p>
                       ) : null}
                     </div>
-                    <div className="flex shrink-0 items-center gap-1">
-                      <button
-                        type="button"
-                        aria-label={`Edit ${skill.name}`}
-                        onClick={() => setEditing(skill)}
-                        className="rounded p-1.5 text-muted-foreground transition hover:text-foreground"
-                      >
-                        <Pencil className="size-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={`Delete ${skill.name}`}
-                        onClick={() => remove(skill)}
-                        className="rounded p-1.5 text-muted-foreground transition hover:text-destructive"
-                      >
-                        <Trash2 className="size-3.5" />
-                      </button>
-                    </div>
+                    {skill.created_by_id === user?.id || user?.role === "admin" ? (
+                      <div className="flex shrink-0 items-center gap-1">
+                        <button
+                          type="button"
+                          aria-label={`Edit ${skill.name}`}
+                          onClick={() => setEditing(skill)}
+                          className="rounded p-1.5 text-muted-foreground transition hover:text-foreground"
+                        >
+                          <Pencil className="size-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Delete ${skill.name}`}
+                          onClick={() => remove(skill)}
+                          className="rounded p-1.5 text-muted-foreground transition hover:text-destructive"
+                        >
+                          <Trash2 className="size-3.5" />
+                        </button>
+                      </div>
+                    ) : null}
                   </div>
                   <p className="mt-2 line-clamp-3 whitespace-pre-wrap text-[12.5px] leading-relaxed text-foreground/80">
                     {skill.instructions}

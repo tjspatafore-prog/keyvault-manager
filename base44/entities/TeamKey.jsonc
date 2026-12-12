@@ -1,0 +1,74 @@
+{
+  "name": "TeamKey",
+  "type": "object",
+  "properties": {
+    "provider": {
+      "type": "string",
+      "enum": [
+        "google",
+        "openai",
+        "anthropic",
+        "grok",
+        "kimi",
+        "qwen",
+        "openrouter"
+      ],
+      "enumColors": [
+        "blue",
+        "green",
+        "orange",
+        "gray",
+        "purple",
+        "yellow",
+        "pink"
+      ]
+    },
+    "label": {
+      "type": "string"
+    },
+    "api_key": {
+      "type": "string"
+    },
+    "last_four": {
+      "type": "string"
+    },
+    "member_access": {
+      "type": "string",
+      "enum": [
+        "usage",
+        "none"
+      ],
+      "enumColors": [
+        "green",
+        "gray"
+      ],
+      "default": "usage"
+    }
+  },
+  "required": [
+    "provider",
+    "api_key"
+  ],
+  "rls": {
+    "read": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "create": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "update": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "delete": {
+      "user_condition": {
+        "role": "admin"
+      }
+    }
+  }
+}

@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { Switch } from "@/components/ui/switch";
 import { saveProject } from "@/lib/server-fns";
 
 /** Create or edit a project's name, description and standing instructions. */
@@ -15,6 +16,7 @@ export default function ProjectFormDialog({ project = null, label = "New project
     name: project?.name ?? "",
     description: project?.description ?? "",
     instructions: project?.instructions ?? "",
+    visibility: project?.visibility ?? "private",
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
@@ -36,6 +38,7 @@ export default function ProjectFormDialog({ project = null, label = "New project
           name: form.name.trim(),
           description: form.description.trim(),
           instructions: form.instructions.trim(),
+          visibility: form.visibility,
         },
       });
       setOpen(false);
@@ -86,6 +89,18 @@ export default function ProjectFormDialog({ project = null, label = "New project
               onChange={(event) => setForm((prev) => ({ ...prev, instructions: event.target.value }))}
               rows={4}
               placeholder="Tone, format, constraints — applied to every chat in this project."
+            />
+          </div>
+          <div className="flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-2">
+            <div>
+              <p className="text-[12.5px] font-medium text-foreground">Share with team</p>
+              <p className="text-[11px] text-muted-foreground">
+                Teammates can read its documents and chat inside it; only you can change it
+              </p>
+            </div>
+            <Switch
+              checked={form.visibility === "team"}
+              onCheckedChange={(value) => setForm((prev) => ({ ...prev, visibility: value ? "team" : "private" }))}
             />
           </div>
           {error ? <p className="text-[12px] text-destructive">{error}</p> : null}

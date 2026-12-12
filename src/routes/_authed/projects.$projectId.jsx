@@ -7,6 +7,7 @@ import DocumentList from "@/components/projects/DocumentList";
 import MemoryList from "@/components/memory/MemoryList";
 import ProjectFormDialog from "@/components/projects/ProjectFormDialog";
 import { Button } from "@/components/ui/button";
+import { useAuth } from "@/lib/AuthContext";
 import { deleteProject, getProject } from "@/lib/server-fns";
 
 export const Route = createFileRoute("/_authed/projects/$projectId")({
@@ -24,6 +25,8 @@ function ProjectPage() {
   const { project, files, memories, threads } = Route.useLoaderData();
   const remove = useServerFn(deleteProject);
   const router = useRouter();
+  const { user } = useAuth();
+  const isOwner = project.created_by_id === user?.id || user?.role === "admin";
 
   return (
     <div className="scrollbar-slim flex-1 overflow-y-auto">
@@ -33,7 +36,14 @@ function ProjectPage() {
             <Link to="/projects" className="font-mono text-[10px] uppercase tracking-[0.18em] text-primary">
               Projects
             </Link>
-            <h1 className="mt-1 font-display text-[24px] font-semibold tracking-tight text-foreground">{project.name}</h1>
+            <h1 className="mt-1 flex items-center gap-2 font-display text-[24px] font-semibold tracking-tight text-foreground">
+              {project.name}
+              {project.visibility === "team" ? (
+                <span className="rounded border border-primary/40 px-1.5 font-mono text-[9px] uppercase tracking-[0.1em] text-primary">
+                  Team
+                </span>
+              ) : null}
+            </h1>
             {project.description ? (
               <p className="mt-1.5 max-w-[60ch] text-[13px] leading-relaxed text-muted-foreground">{project.description}</p>
             ) : null}
@@ -45,19 +55,23 @@ function ProjectPage() {
                 New chat here
               </Link>
             </Button>
-            <ProjectFormDialog project={project} label="Edit" variant="outline" />
-            <Button
-              size="sm"
-              variant="ghost"
-              aria-label="Delete project"
-              className="text-muted-foreground hover:text-destructive"
-              onClick={async () => {
-                await remove({ data: { id: project.id } });
-                router.navigate({ to: "/projects" });
-              }}
-            >
-              <Trash2 className="size-3.5" />
-            </Button>
+            {isOwner ? (
+              <>
+                <ProjectFormDialog project={project} label="Edit" variant="outline" />
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  aria-label="Delete project"
+                  className="text-muted-foreground hover:text-destructive"
+                  onClick={async () => {
+                    await remove({ data: { id: project.id } });
+                    router.navigate({ to: "/projects" });
+                  }}
+                >
+                  <Trash2 className="size-3.5" />
+                </Button>
+              </>
+            ) : null}
           </div>
         </div>
 
@@ -74,11 +88,13 @@ function ProjectPage() {
 
         <section className="mt-3 rounded-xl border border-border bg-card/40 p-4">
           <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">Documents</p>
-          <div className="mt-2.5">
-            <AddDocument projectId={project.id} />
-          </div>
+          {isOwner ? (
+            <div className="mt-2.5">
+              <AddDocument projectId={project.id} />
+            </div>
+          ) : null}
           <div className="mt-2">
-            <DocumentList files={files} />
+            <DocumentList files={files} readOnly={!isOwner} />
           </div>
         </section>
 
@@ -88,7 +104,7 @@ function ProjectPage() {
             Facts carried into every answer in this project. Editable and deletable at any time.
           </p>
           <div className="mt-2.5">
-            <MemoryList items={memories} projectId={project.id} />
+            <MemoryList items={memories} projectId={project.id} readOnly={!isOwner} />
           </div>
         </section>
 

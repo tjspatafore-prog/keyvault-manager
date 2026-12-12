@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import AgentCard from "@/components/app/AgentCard";
 import AgentForm from "@/components/app/AgentForm";
 import { useModels } from "@/hooks/useModels";
+import { useAuth } from "@/lib/AuthContext";
 import { deleteAgent, listAgents, listSkills } from "@/lib/server-fns";
 
 export const Route = createFileRoute("/_authed/agents/")({
@@ -21,6 +22,7 @@ function AgentsPage() {
   const { agents, skills } = Route.useLoaderData();
   const router = useRouter();
   const { models } = useModels();
+  const { user } = useAuth();
   const [editing, setEditing] = useState(null);
 
   const saved = async () => {
@@ -78,6 +80,7 @@ function AgentsPage() {
                   models={models}
                   onEdit={() => setEditing(agent)}
                   onDelete={() => remove(agent)}
+                  canEdit={agent.created_by_id === user?.id || user?.role === "admin"}
                 />
               ))}
             </div>

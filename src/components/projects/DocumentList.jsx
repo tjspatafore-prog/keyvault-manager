@@ -3,7 +3,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { FileText, Trash2 } from "lucide-react";
 import { deleteProjectDocument } from "@/lib/server-fns";
 
-export default function DocumentList({ files = [] }) {
+export default function DocumentList({ files = [], readOnly = false }) {
   const remove = useServerFn(deleteProjectDocument);
   const router = useRouter();
 
@@ -24,17 +24,19 @@ export default function DocumentList({ files = [] }) {
           <span className="shrink-0 font-mono text-[10px] text-muted-foreground">
             {file.chunk_count ?? 0} passage{file.chunk_count === 1 ? "" : "s"}
           </span>
-          <button
-            type="button"
-            aria-label={`Delete ${file.name}`}
-            onClick={async () => {
-              await remove({ data: { id: file.id } });
-              router.invalidate();
-            }}
-            className="rounded p-1 text-muted-foreground opacity-0 transition hover:text-destructive focus:opacity-100 group-hover:opacity-100"
-          >
-            <Trash2 className="size-3.5" />
-          </button>
+          {readOnly ? null : (
+            <button
+              type="button"
+              aria-label={`Delete ${file.name}`}
+              onClick={async () => {
+                await remove({ data: { id: file.id } });
+                router.invalidate();
+              }}
+              className="rounded p-1 text-muted-foreground opacity-0 transition hover:text-destructive focus:opacity-100 group-hover:opacity-100"
+            >
+              <Trash2 className="size-3.5" />
+            </button>
+          )}
         </li>
       ))}
     </ul>

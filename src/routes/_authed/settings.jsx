@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { createFileRoute } from "@tanstack/react-router";
+import { Link, createFileRoute } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { ExternalLink, Loader2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -38,7 +38,7 @@ function SettingsPage() {
               key={id}
               id={id}
               provider={provider}
-              saved={keys.find((key) => key.provider === id)}
+              saved={keys.find((key) => key.provider === id && key.scope !== "team")}
               loading={isLoading}
             />
           ))}
@@ -56,6 +56,12 @@ function SettingsPage() {
             <li>Stored on your account, not in the browser.</li>
             <li>Read on the server only while answering your question.</li>
             <li>Never shown back in full — just the last four characters.</li>
+            <li>
+              Team keys, if an admin added any, are used only for providers where you have no key of your own.{" "}
+              <Link to="/team" className="text-primary hover:underline">
+                See the team
+              </Link>
+            </li>
           </ul>
         </div>
       </div>

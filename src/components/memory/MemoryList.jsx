@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { deleteMemory, saveMemory } from "@/lib/server-fns";
 
 /** Facts the assistant carries into every prompt. Each one is editable and deletable. */
-export default function MemoryList({ items = [], projects = [], projectId = null }) {
+export default function MemoryList({ items = [], projects = [], projectId = null, readOnly = false }) {
   const [draft, setDraft] = useState("");
   const [scope, setScope] = useState(projectId ?? "");
   const [editing, setEditing] = useState({ id: null, text: "" });
@@ -44,6 +44,7 @@ export default function MemoryList({ items = [], projects = [], projectId = null
 
   return (
     <div>
+      {readOnly ? null : (
       <div className="flex flex-col gap-2 sm:flex-row">
         <Input
           value={draft}
@@ -73,6 +74,7 @@ export default function MemoryList({ items = [], projects = [], projectId = null
           Remember
         </Button>
       </div>
+      )}
 
       {items.length ? (
         <ul className="mt-3 divide-y divide-border/60">
@@ -111,25 +113,29 @@ export default function MemoryList({ items = [], projects = [], projectId = null
                       {projectName(item.project_id) ?? "project"}
                     </span>
                   ) : null}
-                  <button
-                    type="button"
-                    aria-label="Edit memory"
-                    onClick={() => setEditing({ id: item.id, text: item.text })}
-                    className="rounded p-1 text-muted-foreground opacity-0 transition hover:text-foreground focus:opacity-100 group-hover:opacity-100"
-                  >
-                    <Pencil className="size-3" />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label="Delete memory"
-                    onClick={async () => {
-                      await remove({ data: { id: item.id } });
-                      router.invalidate();
-                    }}
-                    className="rounded p-1 text-muted-foreground opacity-0 transition hover:text-destructive focus:opacity-100 group-hover:opacity-100"
-                  >
-                    <Trash2 className="size-3.5" />
-                  </button>
+                  {readOnly ? null : (
+                    <>
+                      <button
+                        type="button"
+                        aria-label="Edit memory"
+                        onClick={() => setEditing({ id: item.id, text: item.text })}
+                        className="rounded p-1 text-muted-foreground opacity-0 transition hover:text-foreground focus:opacity-100 group-hover:opacity-100"
+                      >
+                        <Pencil className="size-3" />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="Delete memory"
+                        onClick={async () => {
+                          await remove({ data: { id: item.id } });
+                          router.invalidate();
+                        }}
+                        className="rounded p-1 text-muted-foreground opacity-0 transition hover:text-destructive focus:opacity-100 group-hover:opacity-100"
+                      >
+                        <Trash2 className="size-3.5" />
+                      </button>
+                    </>
+                  )}
                 </>
               )}
             </li>
