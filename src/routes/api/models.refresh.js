@@ -38,6 +38,7 @@ Return the current models for these providers only:
 
 Rules:
 - Two to five models per provider: the newest flagship first, then the strongest value model, then the cheapest fast one.
+- For anthropic, include the Opus tier and the Sonnet tier; never the Haiku tier.
 - api_model must be the exact model id the provider's API expects (for example "gemini-2.5-flash", "gpt-4.1", "claude-sonnet-4-20250514"), never a display name.
 - input_price and output_price are USD per 1,000,000 tokens exactly as the provider publishes them. Numbers only, no symbols.
 - Only include a model you can verify exists today with a published price. Never invent a model, an id, or a price. Leave out anything you cannot confirm.
