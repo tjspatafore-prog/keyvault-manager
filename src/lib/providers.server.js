@@ -44,9 +44,15 @@ async function* ssePayloads(body) {
  * `onDelta` receives text fragments; the full text is returned when the stream ends.
  */
 export async function streamModel({ provider, apiKey, apiModel, system, turns, onDelta }) {
+  // The user pays with their own key, so the ceiling is high enough for a full
+  // deep-research answer. A short answer still stops when the model is done.
+  const OUTPUT_CAP = 65536;
+  const FALLBACK_CAP = 8000;
+
   let url;
   let headers = { "Content-Type": "application/json" };
   let payload;
+  let capKey = "max_tokens";
 
   if (provider === "anthropic") {
     url = "https://api.anthropic.com/v1/messages";
@@ -56,27 +62,28 @@ export async function streamModel({ provider, apiKey, apiModel, system, turns, o
       "anthropic-version": "2023-06-01",
     };
     // Thinking is always on for the current Claude models, and thinking tokens count
-    // against max_tokens, so leave room for the answer itself.
-    payload = { model: apiModel, max_tokens: 8000, stream: true, system, messages: turns };
+    // against this budget, so it also has to leave room for the answer itself.
+    payload = { model: apiModel, stream: true, system, messages: turns };
   } else if (provider === "google") {
     url = `https://generativelanguage.googleapis.com/v1beta/models/${apiModel}:streamGenerateContent?alt=sse&key=${encodeURIComponent(apiKey)}`;
+    capKey = "maxOutputTokens";
     payload = {
       systemInstruction: { parts: [{ text: system }] },
       contents: turns.map((t) => ({
         role: t.role === "assistant" ? "model" : "user",
         parts: [{ text: t.content }],
       })),
-      generationConfig: { temperature: 0.4, maxOutputTokens: 8192 },
+      generationConfig: { temperature: 0.4 },
     };
   } else if (provider === "openai") {
     // Reasoning models count their thinking against the output budget and reject
     // both `max_tokens` and a custom temperature.
     url = COMPATIBLE.openai;
+    capKey = "max_completion_tokens";
     headers = { ...headers, Authorization: `Bearer ${apiKey}` };
     payload = {
       model: apiModel,
       stream: true,
-      max_completion_tokens: 8000,
       messages: [{ role: "system", content: system }, ...turns],
     };
   } else {
@@ -87,17 +94,33 @@ export async function streamModel({ provider, apiKey, apiModel, system, turns, o
       model: apiModel,
       stream: true,
       temperature: 0.4,
-      max_tokens: 8000,
       messages: [{ role: "system", content: system }, ...turns],
     };
   }
 
-  const res = await fetch(url, {
-    method: "POST",
-    headers,
-    body: JSON.stringify(payload),
-    signal: AbortSignal.timeout(120000),
-  });
+  const post = (cap) =>
+    fetch(url, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(
+        capKey === "maxOutputTokens"
+          ? { ...payload, generationConfig: { ...payload.generationConfig, maxOutputTokens: cap } }
+          : { ...payload, [capKey]: cap },
+      ),
+      signal: AbortSignal.timeout(300000),
+    });
+
+  let res = await post(OUTPUT_CAP);
+
+  // Some models allow less output than the ceiling; retry once with a budget every
+  // model accepts instead of failing the answer.
+  if (res.status === 400) {
+    const rejected = await res.text().catch(() => "");
+    if (!/max[_ ]?(completion_)?tokens|output token/i.test(rejected)) {
+      throw new Error(friendlyError(provider, 400, rejected));
+    }
+    res = await post(FALLBACK_CAP);
+  }
 
   if (!res.ok || !res.body) {
     const body = await res.text().catch(() => "");

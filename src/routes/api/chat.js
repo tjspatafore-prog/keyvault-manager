@@ -13,7 +13,7 @@ export const Route = createFileRoute("/api/chat")({
     handlers: {
       POST: async ({ request, context }) => {
         const body = await request.json().catch(() => ({}));
-        const query = String(body.query ?? "").trim().slice(0, 4000);
+        const query = String(body.query ?? "").trim().slice(0, 24000);
         const modelId = String(body.modelId ?? "");
         const threadId = body.threadId ? String(body.threadId) : null;
         const focusMode = FOCUS_MODES.includes(body.focusMode) ? body.focusMode : "web";
@@ -45,7 +45,7 @@ export const Route = createFileRoute("/api/chat")({
             );
             const messages = Array.isArray(result) ? result : (result?.items ?? []);
             history = messages
-              .slice(-8)
+              .slice(-16)
               .map((message) => ({ role: message.role, content: message.content }));
           }
         }
