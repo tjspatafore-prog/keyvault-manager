@@ -5,6 +5,7 @@ import {
   Brain,
   Compass,
   FolderKanban,
+  Heart,
   Layers,
   LogOut,
   Plus,
@@ -209,6 +210,14 @@ export default function ThreadRail({ threads = [], loading, onDelete, onNavigate
         >
           <Compass className="size-4" />
           Roadmap
+        </Link>
+        <Link
+          to="/donate"
+          onClick={onNavigate}
+          className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-[12.5px] text-muted-foreground transition hover:bg-accent hover:text-foreground"
+        >
+          <Heart className="size-4" />
+          Support
         </Link>
         <Link
           to="/settings"
