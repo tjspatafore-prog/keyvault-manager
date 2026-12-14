@@ -41,10 +41,17 @@ export const FILE_PROVIDERS = ["anthropic", "openai", "google"];
 // The composer value that asks the router to choose.
 export const AUTO_MODEL = "auto";
 
+export const EXCLUDED_MODEL_PATTERN =
+  /\bbatch\b|:(free|beta|extended|nitro|floor|online|exacto)|thinking|audio|image|vision|embed|moderation|realtime|guard|whisper|tts|dall-e|sora|codex|deep-research|safeguard/i;
+
+const isBatchRow = (row) =>
+  /\bbatch\b/i.test(`${row?.id ?? ""} ${row?.name ?? ""} ${row?.api_model ?? row?.apiModel ?? ""}`);
+
 // Fallback catalog (December 2026). Weekly refresh keeps live pricing and new releases synced.
 export const MODELS = [
   // Google Gemini
   { id: "gemini-4-carbon", name: "Gemini 4 Carbon", provider: "google", apiModel: "gemini-4-carbon", tag: "Deep", note: "Google's flagship deep reasoning", inputPrice: 4, outputPrice: 20 },
+  { id: "gemini-4-argon", name: "Gemini 4 Argon", provider: "google", apiModel: "gemini-4-argon", tag: "Deep", note: "High-capacity Gemini 4 reasoning", inputPrice: 4, outputPrice: 20 },
   { id: "gemini-4-neon", name: "Gemini 4 Neon", provider: "google", apiModel: "gemini-4-neon", tag: "Deep", note: "Coding & multi-step engineering", inputPrice: 3, outputPrice: 15 },
   { id: "gemini-4-hydrogen", name: "Gemini 4 Hydrogen", provider: "google", apiModel: "gemini-4-hydrogen", tag: "Balanced", note: "Fast, capable Gemini 4 tier", inputPrice: 1.5, outputPrice: 7.5 },
   { id: "gemini-3.8-flash", name: "Gemini 3.8 Flash", provider: "google", apiModel: "gemini-3.8-flash", tag: "Fast", note: "High-volume, fast everyday work", inputPrice: 0.75, outputPrice: 3.75 },
@@ -81,9 +88,12 @@ export const MODELS = [
   { id: "minimax-m3.1-flash", name: "MiniMax M3.1 Flash", provider: "minimax", apiModel: "MiniMax-M3.1-Flash", tag: "Fast", note: "Fast, ultra-low-cost MiniMax", inputPrice: 0.15, outputPrice: 0.6 },
 
   // OpenRouter
-  { id: "or-claude-sonnet-5-5", name: "Claude Sonnet 5.5 (OpenRouter)", provider: "openrouter", apiModel: "anthropic/claude-sonnet-5.5", tag: "Balanced", note: "Claude Sonnet 5.5 via one OpenRouter key", inputPrice: 2, outputPrice: 10 },
+  { id: "or-claude-opus-5-5", name: "Claude Opus 5.5 (OpenRouter)", provider: "openrouter", apiModel: "anthropic/claude-opus-5.5", tag: "Deep", note: "Claude Opus 5.5 via OpenRouter", inputPrice: 4, outputPrice: 20 },
+  { id: "or-claude-sonnet-5-5", name: "Claude Sonnet 5.5 (OpenRouter)", provider: "openrouter", apiModel: "anthropic/claude-sonnet-5.5", tag: "Balanced", note: "Claude Sonnet 5.5 via OpenRouter", inputPrice: 2, outputPrice: 10 },
+  { id: "or-gpt-6.3-astra", name: "GPT-6.3 Astra (OpenRouter)", provider: "openrouter", apiModel: "openai/gpt-6.3-astra", tag: "Deep", note: "GPT-6.3 Astra via OpenRouter", inputPrice: 8, outputPrice: 40 },
   { id: "or-gpt-6.2-sol", name: "GPT-6.2 Sol (OpenRouter)", provider: "openrouter", apiModel: "openai/gpt-6.2-sol", tag: "Balanced", note: "GPT-6.2 Sol via OpenRouter", inputPrice: 2, outputPrice: 10 },
   { id: "or-gemini-4-neon", name: "Gemini 4 Neon (OpenRouter)", provider: "openrouter", apiModel: "google/gemini-4-neon", tag: "Deep", note: "Gemini 4 Neon via OpenRouter", inputPrice: 3, outputPrice: 15 },
+  { id: "or-grok-4.7", name: "Grok 4.7 (OpenRouter)", provider: "openrouter", apiModel: "x-ai/grok-4.7", tag: "Deep", note: "Grok 4.7 via OpenRouter", inputPrice: 2, outputPrice: 6 },
   { id: "or-minimax-m4", name: "MiniMax M4 (OpenRouter)", provider: "openrouter", apiModel: "minimax/minimax-m4", tag: "Cheap", note: "MiniMax M4 via OpenRouter", inputPrice: 0.8, outputPrice: 3.1 },
 ];
 
@@ -114,7 +124,7 @@ const money = (value) =>
 /** Turns stored catalog rows (snake_case) into the shape the UI uses. */
 export function normalizeModels(rows = []) {
   return rows
-    .filter((row) => row && PROVIDERS[row.provider] && (row.api_model || row.apiModel))
+    .filter((row) => row && PROVIDERS[row.provider] && (row.api_model || row.apiModel) && !isBatchRow(row))
     .map((row) => {
       const apiModel = row.api_model || row.apiModel;
       return {
@@ -143,7 +153,20 @@ export function defaultModelId(models) {
 
 export function resolveModel(models, id) {
   const list = models?.length ? models : MODELS;
-  const match = list.find((model) => model.id === id) || list.find((model) => model.apiModel === id);
+  const findIn = (pool) => {
+    const exact = pool.find((model) => model.id === id) || pool.find((model) => model.apiModel === id);
+    if (exact) return exact;
+    const colon = typeof id === "string" ? id.indexOf(":") : -1;
+    if (colon > 0) {
+      const provider = id.slice(0, colon);
+      const slug = id.slice(colon + 1);
+      return pool.find(
+        (model) => model.provider === provider && (model.apiModel === slug || model.id === slug),
+      );
+    }
+    return null;
+  };
+  const match = findIn(list) || findIn(MODELS);
   if (match) return match;
   const fallbackId = defaultModelId(list);
   return list.find((model) => model.id === fallbackId) || list[0];

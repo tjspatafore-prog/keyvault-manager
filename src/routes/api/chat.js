@@ -410,6 +410,7 @@ export const Route = createFileRoute("/api/chat")({
                     sUsage.output += next?.output ?? 0;
                   },
                   onNotice: (text) => send("step", { text }),
+                  auto: wantsAuto,
                 });
                 raw = merged.text;
                 answeredBy = merged.model;
@@ -433,6 +434,7 @@ export const Route = createFileRoute("/api/chat")({
                     mUsage.output += next?.output ?? 0;
                   },
                   onNotice: (text) => send("step", { text }),
+                  auto: wantsAuto,
                 });
                 raw = run.text;
                 answeredBy = run.model;

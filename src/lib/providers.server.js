@@ -18,6 +18,16 @@ function friendlyError(provider, status, body) {
   return `${label} returned an error (${status}). ${body.slice(0, 140)}`;
 }
 
+function* extractSseData(chunk) {
+  for (const line of chunk.split("\n")) {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith("data:")) continue;
+    const payload = trimmed.slice(5).trim();
+    if (!payload || payload === "[DONE]") continue;
+    yield payload;
+  }
+}
+
 async function* ssePayloads(body) {
   const reader = body.getReader();
   const decoder = new TextDecoder();
@@ -25,20 +35,75 @@ async function* ssePayloads(body) {
   while (true) {
     const { done, value } = await reader.read();
     if (done) break;
-    buffer += decoder.decode(value, { stream: true });
+    buffer += decoder.decode(value, { stream: true }).replace(/\r\n?/g, "\n");
     let index;
     while ((index = buffer.indexOf("\n\n")) !== -1) {
       const chunk = buffer.slice(0, index);
       buffer = buffer.slice(index + 2);
-      for (const line of chunk.split("\n")) {
-        const trimmed = line.trim();
-        if (!trimmed.startsWith("data:")) continue;
-        const payload = trimmed.slice(5).trim();
-        if (!payload || payload === "[DONE]") continue;
-        yield payload;
-      }
+      yield* extractSseData(chunk);
     }
   }
+  buffer += decoder.decode().replace(/\r\n?/g, "\n");
+  if (buffer.trim()) yield* extractSseData(buffer);
+}
+
+function textFromParts(content) {
+  if (typeof content === "string") return content;
+  if (Array.isArray(content)) {
+    return content.map((part) => (typeof part === "string" ? part : (part?.text ?? ""))).join("");
+  }
+  return "";
+}
+
+function extractEventContent(provider, json, usage) {
+  if (json?.error?.message) {
+    throw new Error(friendlyError(provider, 400, json.error.message));
+  }
+  if (provider === "anthropic") {
+    if (json.type === "message_start" && json.message?.usage) {
+      const u = json.message.usage;
+      usage.input =
+        (u.input_tokens ?? 0) +
+        (u.cache_creation_input_tokens ?? 0) +
+        (u.cache_read_input_tokens ?? 0);
+    }
+    if (json.type === "message_delta" && json.usage?.output_tokens) usage.output = json.usage.output_tokens;
+    if (json.type === "content_block_delta") return json.delta?.text ?? "";
+    if (Array.isArray(json.content)) {
+      if (json.usage) {
+        const u = json.usage;
+        usage.input =
+          (u.input_tokens ?? 0) +
+          (u.cache_creation_input_tokens ?? 0) +
+          (u.cache_read_input_tokens ?? 0);
+        usage.output = u.output_tokens ?? usage.output;
+      }
+      return json.content
+        .filter((block) => block?.type === "text" || typeof block?.text === "string")
+        .map((block) => block.text ?? "")
+        .join("");
+    }
+    return "";
+  }
+  if (provider === "google") {
+    if (json.usageMetadata) {
+      usage.input = json.usageMetadata.promptTokenCount ?? usage.input;
+      usage.output = json.usageMetadata.candidatesTokenCount ?? usage.output;
+    }
+    return (json.candidates?.[0]?.content?.parts ?? [])
+      .filter((part) => !part.thought)
+      .map((part) => part.text ?? "")
+      .join("");
+  }
+  if (json.usage) {
+    usage.input = json.usage.prompt_tokens ?? usage.input;
+    usage.output = json.usage.completion_tokens ?? usage.output;
+  }
+  return (
+    textFromParts(json.choices?.[0]?.delta?.content) ||
+    textFromParts(json.choices?.[0]?.message?.content) ||
+    (typeof json.choices?.[0]?.text === "string" ? json.choices[0].text : "")
+  );
 }
 
 // Attached files travel as native content parts so the provider reads them itself.
@@ -140,39 +205,53 @@ export async function streamModel({ provider, apiKey, apiModel, system, turns, o
       ...headers,
       Authorization: `Bearer ${apiKey}`,
       ...(provider === "openrouter"
-        ? { "HTTP-Referer": "https://keyvault-manager.base44.app", "X-Title": "BYOK KeyVault" }
+        ? { "HTTP-Referer": "https://ai-byok.online", "X-Title": "BYOK KeyVault" }
         : {}),
     };
     payload = {
       model: apiModel,
       stream: true,
       ...(provider === "openrouter" ? { stream_options: { include_usage: true } } : { temperature: 0.4 }),
-      messages: [{ role: "system", content: system }, ...turns],
+      messages: [
+        { role: "system", content: system },
+        ...turns.map(({ role, content }) => ({ role, content })),
+      ],
     };
   }
 
-  const post = (cap) =>
-    fetch(url, {
+  const post = (cap, { omitTemperature = false } = {}) => {
+    let bodyPayload;
+    if (capKey === "maxOutputTokens") {
+      const generationConfig = { ...payload.generationConfig, maxOutputTokens: cap };
+      if (omitTemperature) delete generationConfig.temperature;
+      bodyPayload = { ...payload, generationConfig };
+    } else {
+      bodyPayload = { ...payload, [capKey]: cap };
+      if (omitTemperature) {
+        const { temperature: _ignored, ...rest } = bodyPayload;
+        bodyPayload = rest;
+      }
+    }
+    return fetch(url, {
       method: "POST",
       headers,
-      body: JSON.stringify(
-        capKey === "maxOutputTokens"
-          ? { ...payload, generationConfig: { ...payload.generationConfig, maxOutputTokens: cap } }
-          : { ...payload, [capKey]: cap },
-      ),
+      body: JSON.stringify(bodyPayload),
       signal: AbortSignal.timeout(300000),
     });
+  };
 
   let res = await post(OUTPUT_CAP);
 
-  // Some models allow less output than the ceiling; retry once with a budget every
-  // model accepts instead of failing the answer.
+  // Some models allow less output than the ceiling or disallow a custom temperature;
+  // retry once with a safer setting instead of failing the answer.
   if (res.status === 400) {
     const rejected = await res.text().catch(() => "");
-    if (!/max[_ ]?(completion_)?tokens|output token/i.test(rejected)) {
+    const badTokens = /max[_ ]?(completion_)?tokens|output token/i.test(rejected);
+    const badTemp = /temperature/i.test(rejected);
+    if (!badTokens && !badTemp) {
       throw new Error(friendlyError(provider, 400, rejected));
     }
-    res = await post(FALLBACK_CAP);
+    res = await post(badTokens ? FALLBACK_CAP : OUTPUT_CAP, { omitTemperature: badTemp });
   }
 
   if (!res.ok || !res.body) {
@@ -185,45 +264,36 @@ export async function streamModel({ provider, apiKey, apiModel, system, turns, o
   const usage = { input: null, output: null };
   let full = "";
 
-  for await (const payloadText of ssePayloads(res.body)) {
-    let json;
-    try {
-      json = JSON.parse(payloadText);
-    } catch {
-      continue;
-    }
-    let delta = "";
-    if (provider === "anthropic") {
-      if (json.type === "content_block_delta") delta = json.delta?.text ?? "";
-      if (json.type === "message_start" && json.message?.usage) {
-        const u = json.message.usage;
-        usage.input =
-          (u.input_tokens ?? 0) +
-          (u.cache_creation_input_tokens ?? 0) +
-          (u.cache_read_input_tokens ?? 0);
-      }
-      if (json.type === "message_delta" && json.usage?.output_tokens) usage.output = json.usage.output_tokens;
-      if (json.type === "error") throw new Error(friendlyError(provider, 400, json.error?.message ?? ""));
-    } else if (provider === "google") {
-      delta = (json.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? "").join("");
-      if (json.usageMetadata) {
-        usage.input = json.usageMetadata.promptTokenCount ?? usage.input;
-        usage.output = json.usageMetadata.candidatesTokenCount ?? usage.output;
-      }
-    } else {
-      delta = json.choices?.[0]?.delta?.content ?? "";
-      if (json.usage) {
-        usage.input = json.usage.prompt_tokens ?? usage.input;
-        usage.output = json.usage.completion_tokens ?? usage.output;
+  const contentType = (res.headers?.get?.("content-type") ?? "").toLowerCase();
+  if (contentType.includes("application/json") && !contentType.includes("text/event-stream")) {
+    const json = await res.json().catch(() => null);
+    if (json) {
+      const text = extractEventContent(provider, json, usage);
+      if (text) {
+        full = text;
+        onDelta(text);
       }
     }
-    if (delta) {
-      full += delta;
-      onDelta(delta);
+  } else {
+    for await (const payloadText of ssePayloads(res.body)) {
+      let json;
+      try {
+        json = JSON.parse(payloadText);
+      } catch {
+        continue;
+      }
+      const delta = extractEventContent(provider, json, usage);
+      if (delta) {
+        full += delta;
+        onDelta(delta);
+      }
     }
   }
 
-  if (!full.trim()) throw new Error("The model returned an empty answer. Try again or switch models.");
+  const label = PROVIDERS[provider]?.label ?? provider;
+  if (!full.trim()) {
+    throw new Error(`${label} (${apiModel}) returned an empty answer. Try again or switch models.`);
+  }
   onUsage?.(usage);
   return full;
 }
