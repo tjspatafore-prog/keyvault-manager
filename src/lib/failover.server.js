@@ -14,7 +14,7 @@ function backupsFor(models, keys, failed, needsFiles) {
 
   const sorted = [...candidates].sort(
     (a, b) =>
-      (estimateRun(a, { mode: "web" }).exact ?? Infinity) - (estimateRun(b, { mode: "web" }).exact ?? Infinity),
+      (estimateRun(a, { mode: "chat" }).exact ?? Infinity) - (estimateRun(b, { mode: "chat" }).exact ?? Infinity),
   );
 
   const picked = [];

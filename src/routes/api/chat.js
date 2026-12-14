@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { requireUserRoute } from "@/lib/auth-middleware";
-import { AUTO_MODEL, FILE_PROVIDERS, normalizeModels, PROVIDERS, resolveModel, swarmModels } from "@/lib/models";
+import { AUTO_MODEL, FILE_PROVIDERS, normalizeModels, PROVIDERS, resolveModel, swarmModels, usesWebSearch } from "@/lib/models";
 import { buildDeepQueriesPrompt, buildPrompt, buildSynthesisPrompt, buildWorkerPrompt, splitFollowUps } from "@/lib/prompt.server";
 import { streamModel } from "@/lib/providers.server";
 import { loadAttachments } from "@/lib/attachments.server";
@@ -14,7 +14,7 @@ import { streamWithFailover } from "@/lib/failover.server";
 import { createShield } from "@/lib/redact";
 import { resolveKeys } from "@/lib/team.server";
 
-const FOCUS_MODES = ["web", "academic", "writing", "deep", "swarm"];
+const FOCUS_MODES = ["chat", "web", "academic", "writing", "deep", "swarm"];
 
 const asList = (result) => (Array.isArray(result) ? result : (result?.items ?? []));
 
@@ -106,7 +106,7 @@ export const Route = createFileRoute("/api/chat")({
           : "";
         const focusMode = FOCUS_MODES.includes(body.focusMode)
           ? body.focusMode
-          : (agent?.focus_mode ?? "web");
+          : (agent?.focus_mode ?? "chat");
 
         // "auto" asks the router to pick; naming a model overrides it for the thread.
         const wantsAuto = modelId === AUTO_MODEL || (!modelId && thread?.auto_route === true);
@@ -251,7 +251,8 @@ export const Route = createFileRoute("/api/chat")({
               const searchKeys = { tavily: keys.tavily, brave: keys.brave };
 
               let sources = [];
-              if (focusMode !== "writing") {
+              const runWebSearch = usesWebSearch(focusMode);
+              if (runWebSearch) {
                 const deep = focusMode === "deep";
                 send("step", {
                   text: deep
@@ -264,7 +265,7 @@ export const Route = createFileRoute("/api/chat")({
                 if (deep) {
                   let planned = [];
                   try {
-                    const planner = routeModel(models, keys, "writing")?.model ?? model;
+                    const planner = routeModel(models, keys, "chat")?.model ?? model;
                     const planPrompt = buildDeepQueriesPrompt(searchQuery);
                     const pUsage = { input: 0, output: 0 };
                     const planRaw = await streamModel({
@@ -323,7 +324,8 @@ export const Route = createFileRoute("/api/chat")({
                 persona: agent ? { name: agent.name, instructions: agent.instructions } : null,
                 skills: skillBlock,
               });
-              const rawUserContent = [projectBlock, assetBlock, attachBlock, sourceBlock, `QUESTION: ${query}`]
+              const userPrompt = runWebSearch ? `QUESTION: ${query}` : query;
+              const rawUserContent = [projectBlock, assetBlock, attachBlock, sourceBlock, userPrompt]
                 .filter(Boolean)
                 .join("\n\n---\n\n");
               const userContent = shield ? shield.mask(rawUserContent) : rawUserContent;
@@ -420,7 +422,9 @@ export const Route = createFileRoute("/api/chat")({
                 usage.output += sOut;
                 totalCost += costOf(answeredBy, sIn, sOut);
               } else {
-                send("step", { text: `Writing the answer with ${model.name}` });
+                send("step", {
+                  text: runWebSearch ? `Writing the answer with ${model.name}` : `${model.name} is replying…`,
+                });
                 const mUsage = { input: 0, output: 0 };
                 const run = await streamWithFailover({
                   models,

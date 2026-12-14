@@ -9,7 +9,7 @@ const LIGHT_NAME = /mini|flash|nano|lite|small/i;
  * key. Heavy runs skip the fast/cheap tier. Returns the model plus the sentence
  * shown next to the answer.
  */
-export function routeModel(models, keys = {}, focus = "web") {
+export function routeModel(models, keys = {}, focus = "chat") {
   const usable = (models ?? []).filter(
     (model) =>
       keys?.[model.provider] &&

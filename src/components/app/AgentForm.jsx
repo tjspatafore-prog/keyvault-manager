@@ -17,7 +17,7 @@ export default function AgentForm({ agent, models, skills = [], onSaved, onCance
     description: agent?.description ?? "",
     instructions: agent?.instructions ?? "",
     model_id: agent?.model_id || defaultModelId(models),
-    focus_mode: agent?.focus_mode ?? "web",
+    focus_mode: agent?.focus_mode === "writing" ? "chat" : (agent?.focus_mode ?? "chat"),
     super_agent: agent?.super_agent ?? false,
     skill_ids: agent?.skill_ids ?? [],
     visibility: agent?.visibility ?? "private",
@@ -104,7 +104,7 @@ export default function AgentForm({ agent, models, skills = [], onSaved, onCance
 
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-1.5">
-          <Label className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">Research mode</Label>
+          <Label className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">Default mode</Label>
           <Select value={form.focus_mode} onValueChange={(value) => set("focus_mode", value)}>
             <SelectTrigger>
               <SelectValue />

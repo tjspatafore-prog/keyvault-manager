@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { requireUserRoute } from "@/lib/auth-middleware";
-import { normalizeModels, PROVIDERS, resolveModel } from "@/lib/models";
+import { normalizeModels, PROVIDERS, resolveModel, usesWebSearch } from "@/lib/models";
 import { buildDeliverablePrompt, buildPlanPrompt } from "@/lib/prompt.server";
 import { streamModel } from "@/lib/providers.server";
 import { readPages, searchWeb } from "@/lib/search.server";
@@ -61,7 +61,8 @@ export const Route = createFileRoute("/api/agent-run")({
         const blocked = budgetBlock(runEstimate, await loadBudget(base44));
         if (blocked) return Response.json({ error: blocked }, { status: 400 });
 
-        const focusMode = agent.focus_mode ?? "web";
+        const focusMode = agent.focus_mode ?? "chat";
+        const useWeb = usesWebSearch(focusMode);
         const workspaceRecord = asList(
           await base44.entities.WorkspaceSetting.list({ limit: 1 }).catch(() => []),
         )[0];
@@ -103,7 +104,7 @@ export const Route = createFileRoute("/api/agent-run")({
               deliverableId = deliverable.id;
 
               await note("Planning the task");
-              const planPrompt = buildPlanPrompt({ agent: agentForPrompt, task: safeTask });
+              const planPrompt = buildPlanPrompt({ agent: agentForPrompt, task: safeTask, useWeb });
               const planRaw = await streamModel({
                 provider: model.provider,
                 apiKey: keys[model.provider],
@@ -121,7 +122,7 @@ export const Route = createFileRoute("/api/agent-run")({
               const queries = (plan.length ? plan : [safeTask]).map((q) => (shield ? shield.mask(q) : q));
 
               let sources = [];
-              if (focusMode !== "writing") {
+              if (useWeb) {
                 await note(`Researching ${queries.length} angle${queries.length === 1 ? "" : "s"}`);
                 const found = (await Promise.all(queries.map((query) => searchWeb(query, focusMode, searchKeys)))).flat();
                 const seen = new Set();

@@ -13,7 +13,7 @@ export const PACKS = {
       description: "Turns raw notes into a monthly investor update",
       instructions:
         "You write concise investor updates. Lead with the headline metric, then wins, misses and asks. Never invent numbers — mark gaps as TBD. Keep the whole update under 400 words.",
-      focus_mode: "writing",
+      focus_mode: "chat",
       super_agent: false,
     },
     {
@@ -31,7 +31,7 @@ export const PACKS = {
       description: "Reviews a diff for real risks",
       instructions:
         "You review code for correctness, security and clarity. Rank findings by severity, quote the line at fault and propose the smallest fix. Ignore style nits unless they hide a bug.",
-      focus_mode: "writing",
+      focus_mode: "chat",
       super_agent: false,
     },
     {
@@ -39,7 +39,7 @@ export const PACKS = {
       description: "Turns a system sketch into a decision memo",
       instructions:
         "You write architecture decision records: context, options considered, the choice, and its consequences. Be explicit about what is being traded away, and name the condition that would reverse the decision.",
-      focus_mode: "writing",
+      focus_mode: "chat",
       super_agent: true,
     },
   ],
@@ -67,7 +67,7 @@ export const PACKS = {
       description: "Explains hard ideas in plain language",
       instructions:
         "You explain concepts in plain language with one worked example and one analogy. End with two short questions that check whether the reader actually understood.",
-      focus_mode: "writing",
+      focus_mode: "chat",
       super_agent: false,
     },
     {
@@ -75,7 +75,7 @@ export const PACKS = {
       description: "Turns a syllabus and deadline into a plan",
       instructions:
         "You turn a syllabus and a deadline into a week-by-week plan with measurable checkpoints. Keep sessions under 90 minutes and protect time for review.",
-      focus_mode: "writing",
+      focus_mode: "chat",
       super_agent: true,
     },
   ],
@@ -85,7 +85,7 @@ export const PACKS = {
       description: "Sharpens a value proposition",
       instructions:
         "You rewrite positioning so a stranger can repeat it correctly. Name the audience, the alternative being replaced, and the one claim that is defensible. Cut any adjective that cannot be proven.",
-      focus_mode: "writing",
+      focus_mode: "chat",
       super_agent: false,
     },
     {

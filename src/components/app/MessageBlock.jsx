@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { BookmarkPlus, GitBranch, Loader2, Square, Volume2 } from "lucide-react";
+import { BookmarkPlus, Check, Copy, GitBranch, Loader2, Square, Volume2 } from "lucide-react";
 import { toast } from "sonner";
 import { useKeys } from "@/hooks/useKeys";
 import { DEEPGRAM_VOICES } from "@/lib/models";
@@ -16,8 +16,20 @@ export default function MessageBlock({ message, steps, streaming, onFollowUp, on
   const [voice, setVoice] = useState(DEEPGRAM_VOICES[0].id);
   const [speaking, setSpeaking] = useState(false);
   const [loadingAudio, setLoadingAudio] = useState(false);
+  const [copied, setCopied] = useState(false);
   const audioRef = useRef(null);
   const urlRef = useRef(null);
+
+  const copyContent = async () => {
+    if (!message.content) return;
+    try {
+      await navigator.clipboard.writeText(message.content);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      toast.error("Could not copy message.");
+    }
+  };
 
   const stopAudio = () => {
     if (audioRef.current) {
@@ -95,6 +107,16 @@ export default function MessageBlock({ message, steps, streaming, onFollowUp, on
       {!streaming ? <FollowUps items={message.follow_ups} onPick={onFollowUp} /> : null}
       {!streaming && message.id && !String(message.id).startsWith("pending") ? (
         <div className="mt-3 flex flex-wrap items-center gap-4 border-t border-border pt-2">
+          {message.content ? (
+            <button
+              type="button"
+              onClick={copyContent}
+              className="flex items-center gap-1.5 font-mono text-[9.5px] uppercase tracking-[0.14em] text-muted-foreground transition hover:text-foreground"
+            >
+              {copied ? <Check className="size-3 text-primary" /> : <Copy className="size-3" />}
+              {copied ? "Copied" : "Copy"}
+            </button>
+          ) : null}
           {hasDeepgram && message.content ? (
             <div className="flex items-center gap-1.5">
               <button

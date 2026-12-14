@@ -17,7 +17,7 @@ const syncLabel = (iso) => {
   return `updated ${date.toLocaleDateString("en-US", { month: "short", day: "numeric" })}`;
 };
 
-export default function ModelPicker({ modelId, onChange, models, syncedAt, keys = {}, focus = "web" }) {
+export default function ModelPicker({ modelId, onChange, models, syncedAt, keys = {}, focus = "chat" }) {
   const auto = modelId === AUTO_MODEL;
   const routed = auto ? routeModel(models, keys, focus) : null;
   const model = routed?.model ?? resolveModel(models, modelId);

@@ -44,13 +44,13 @@ export default function ThreadRail({ threads = [], loading, onDelete, onNavigate
           </span>
           <span className="leading-tight">
             <span className="block font-display text-[13px] font-semibold tracking-tight">BYOK</span>
-            <span className="block font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground">AI search</span>
+            <span className="block font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground">Chat & Agents</span>
           </span>
         </Link>
         <Button asChild size="sm" className="mt-4 w-full justify-start gap-2 rounded-lg font-medium">
           <Link to="/" onClick={onNavigate}>
             <Plus className="size-4" />
-            New search
+            New chat
           </Link>
         </Button>
         <Button
@@ -69,7 +69,7 @@ export default function ThreadRail({ threads = [], loading, onDelete, onNavigate
 
       <div className="flex min-h-0 flex-1 flex-col px-2">
         <p className="px-2 pb-1.5 font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground">
-          History
+          Chats
         </p>
         <div className="scrollbar-slim min-h-0 flex-1 overflow-y-auto pb-2">
           {loading ? (

@@ -8,7 +8,7 @@ import ExportMenu from "@/components/export/ExportMenu";
 import { useAgentRun } from "@/hooks/useAgentRun";
 import { useModels } from "@/hooks/useModels";
 import { getAgent, listDeliverables, listSkills, stopDeliverable } from "@/lib/server-fns";
-import { FOCUS_MODES, resolveModel } from "@/lib/models";
+import { FOCUS_MODES, MODE_LABEL, resolveModel } from "@/lib/models";
 
 export const Route = createFileRoute("/_authed/agents/$agentId")({
   ssr: false,
@@ -35,7 +35,8 @@ function AgentPage() {
   const [openId, setOpenId] = useState(deliverables[0]?.id ?? null);
 
   const model = resolveModel(models, agent.model_id ?? "");
-  const focus = FOCUS_MODES.find((mode) => mode.id === (agent.focus_mode ?? "web"));
+  const focusId = agent.focus_mode === "writing" ? "chat" : (agent.focus_mode ?? "chat");
+  const focus = FOCUS_MODES.find((mode) => mode.id === focusId);
 
   const start = async () => {
     if (task.trim().length < 4 || running) return;
@@ -67,7 +68,7 @@ function AgentPage() {
               {agent.description || agent.instructions}
             </p>
             <p className="mt-2 font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
-              {model.name} · {focus?.label ?? "Web"}
+              {model.name} · {focus?.label ?? MODE_LABEL[focusId] ?? "Chat"}
             </p>
             {skills.length ? (
               <div className="mt-2 flex flex-wrap gap-1.5">

@@ -98,24 +98,28 @@ export const MODELS = [
 ];
 
 export const DEFAULT_MODEL = "gemini-3.8-flash";
-export const DEFAULT_FOCUS = "web";
+export const DEFAULT_FOCUS = "chat";
+
+export const WEB_SEARCH_MODES = ["web", "academic", "deep"];
+export const usesWebSearch = (mode) => WEB_SEARCH_MODES.includes(mode);
 
 export const MODE_LABEL = Object.fromEntries(
   [
+    { id: "chat", label: "Chat" },
     { id: "web", label: "Web" },
-    { id: "academic", label: "Academic" },
-    { id: "writing", label: "Writing" },
     { id: "deep", label: "Deep research" },
     { id: "swarm", label: "Swarm" },
+    { id: "academic", label: "Academic" },
+    { id: "writing", label: "Chat" },
   ].map((mode) => [mode.id, mode.label]),
 );
 
 export const FOCUS_MODES = [
-  { id: "web", label: "Web", hint: "Search the live web" },
-  { id: "academic", label: "Academic", hint: "Papers, preprints, studies" },
-  { id: "writing", label: "Writing", hint: "No search, just the model" },
-  { id: "deep", label: "Deep research", hint: "Several search rounds, a long cited brief" },
-  { id: "swarm", label: "Swarm", hint: "Several models answer, then one merges them" },
+  { id: "chat", label: "Chat", hint: "Direct chat from the model's training data (no web search)" },
+  { id: "web", label: "Web", hint: "Search the live web with inline citations" },
+  { id: "deep", label: "Deep research", hint: "Multi-angle web research and a long cited brief" },
+  { id: "swarm", label: "Swarm", hint: "Several models answer in parallel, then one merges them" },
+  { id: "academic", label: "Academic", hint: "Search papers, preprints, and studies" },
 ];
 
 const money = (value) =>

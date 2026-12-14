@@ -1,8 +1,8 @@
 const SUGGESTIONS = [
-  "What changed in the EU AI Act this year?",
-  "Best Postgres schema for a multi-tenant app",
-  "Latest research on GLP-1 side effects",
-  "Rust vs Go for a high-throughput API",
+  "Explain Postgres vs SQLite for a new SaaS app",
+  "Draft a concise product launch announcement",
+  "Write a clean React hook for debounced search",
+  "Compare microservices vs modular monolith architecture",
 ];
 
 export default function Hero({ onPick }) {
@@ -13,11 +13,11 @@ export default function Hero({ onPick }) {
       </span>
 
       <h1 className="bg-gradient-to-br from-foreground via-foreground to-primary/80 bg-clip-text font-display text-[2.9rem] font-bold leading-[0.94] tracking-[-0.035em] text-transparent sm:text-[4.25rem]">
-        Ask anything.
+        Chat, build & research.
       </h1>
 
       <p className="mt-4 max-w-md text-[0.9375rem] leading-relaxed text-muted-foreground">
-        Cited answers from the live web, written by the model you already pay for. No subscription, no middleman.
+        Message top AI models and custom agents with your own API keys. Turn on Web or Deep Research whenever you want live citations.
       </p>
 
       <div className="mt-9 flex flex-wrap justify-center gap-2">

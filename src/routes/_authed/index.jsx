@@ -25,7 +25,7 @@ export const Route = createFileRoute("/_authed/")({
     const [agents, projects] = await Promise.all([listAgents(), listProjects()]);
     return { agents, projects };
   },
-  head: () => ({ meta: [{ title: "BYOK — ask anything" }] }),
+  head: () => ({ meta: [{ title: "BYOK — Chat & Agents" }] }),
   component: HomePage,
 });
 
@@ -53,10 +53,10 @@ function HomePage() {
   const router = useRouter();
   const queryClient = useQueryClient();
 
-  // A chosen agent brings its own model and research mode.
+  // A chosen agent brings its own model and mode.
   useEffect(() => {
     if (!agent) return;
-    if (agent.focus_mode) setFocus(agent.focus_mode);
+    if (agent.focus_mode) setFocus(agent.focus_mode === "writing" ? "chat" : agent.focus_mode);
     if (agent.model_id) setPickedModel(agent.model_id);
   }, [agent?.id]);
 
@@ -150,6 +150,12 @@ function HomePage() {
           onModelChange={setPickedModel}
           focus={focus}
           onFocusChange={setFocus}
+          agents={agents}
+          agentId={agent?.id ?? null}
+          onAgentChange={(id) => {
+            if (!id) setFocus(DEFAULT_FOCUS);
+            router.navigate({ to: "/", search: (prev) => ({ ...prev, agent: id || undefined }) });
+          }}
           attachments={files}
           onAttachmentsChange={setFiles}
           assetIds={assetIds}

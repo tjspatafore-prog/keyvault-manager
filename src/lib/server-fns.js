@@ -275,7 +275,7 @@ export const importConversations = createServerFn({ method: "POST" })
         title: item.title.slice(0, 90),
         preview: preview.slice(0, 140),
         message_count: item.messages.length,
-        focus_mode: "writing",
+        focus_mode: "chat",
       });
       await base44.entities.Message.bulkCreate(
         item.messages.map((message) => ({
@@ -386,7 +386,7 @@ export const revokeSharedLink = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
-const FOCUS_IDS = ["web", "academic", "writing", "deep", "swarm"];
+const FOCUS_IDS = ["chat", "web", "academic", "writing", "deep", "swarm"];
 
 const AgentInput = z.object({
   name: z.string().trim().min(1).max(60),

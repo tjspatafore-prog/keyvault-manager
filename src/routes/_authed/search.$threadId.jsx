@@ -10,7 +10,7 @@ import ShareDialog from "@/components/share/ShareDialog";
 import { useAsk } from "@/hooks/useAsk";
 import { useModels } from "@/hooks/useModels";
 import { branchThread, getThread, saveAsset } from "@/lib/server-fns";
-import { AUTO_MODEL, DEFAULT_FOCUS, resolveModel } from "@/lib/models";
+import { AUTO_MODEL, DEFAULT_FOCUS, MODE_LABEL, resolveModel } from "@/lib/models";
 
 export const Route = createFileRoute("/_authed/search/$threadId")({
   ssr: false,
@@ -19,7 +19,7 @@ export const Route = createFileRoute("/_authed/search/$threadId")({
     if (!data) throw notFound();
     return data;
   },
-  head: ({ loaderData }) => ({ meta: [{ title: loaderData?.thread?.title ?? "Search · BYOK" }] }),
+  head: ({ loaderData }) => ({ meta: [{ title: loaderData?.thread?.title ?? "Chat · BYOK" }] }),
   component: ThreadPage,
 });
 
@@ -28,7 +28,9 @@ function ThreadPage() {
   const navigate = useNavigate();
   const [query, setQuery] = useState("");
   const [pickedModel, setPickedModel] = useState(null);
-  const [focus, setFocus] = useState(thread.focus_mode || DEFAULT_FOCUS);
+  const [focus, setFocus] = useState(
+    thread.focus_mode === "writing" ? "chat" : (thread.focus_mode || DEFAULT_FOCUS),
+  );
   const [files, setFiles] = useState([]);
   const [assetIds, setAssetIds] = useState([]);
   const { messages, steps, streaming, error, ask } = useAsk({
@@ -94,7 +96,7 @@ function ThreadPage() {
         <div className="min-w-0">
           <p className="truncate text-[13px] font-medium text-foreground">{thread.title}</p>
           <p className="truncate font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
-            {resolveModel(models, modelId).name} · {focus}
+            {resolveModel(models, modelId).name} · {MODE_LABEL[focus] ?? focus}
           </p>
           {parentTitle ? (
             <Link

@@ -5,6 +5,7 @@ const CHARS_PER_TOKEN = 4;
 
 // Rough input/output token shapes per run type. Estimates only — real usage varies.
 const RUN_SHAPES = {
+  chat: { input: 400, output: 1000 },
   web: { input: 2200, output: 900 },
   academic: { input: 2600, output: 1100 },
   writing: { input: 400, output: 1000 },
@@ -16,8 +17,8 @@ const RUN_SHAPES = {
 export const HEAVY_MODES = ["deep", "swarm"];
 
 /** Low/high dollar estimate for one run with this model. */
-export function estimateRun(model, { mode = "web", promptChars = 0, attachments = 0 } = {}) {
-  const shape = RUN_SHAPES[mode] ?? RUN_SHAPES.web;
+export function estimateRun(model, { mode = "chat", promptChars = 0, attachments = 0 } = {}) {
+  const shape = RUN_SHAPES[mode] ?? RUN_SHAPES.chat;
   const promptTokens = Math.ceil(promptChars / CHARS_PER_TOKEN) + attachments * 900;
   const inputTokens = shape.input + promptTokens;
   const outputTokens = shape.output;

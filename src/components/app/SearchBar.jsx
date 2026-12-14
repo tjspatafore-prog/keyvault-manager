@@ -4,6 +4,7 @@ import { useKeys } from "@/hooks/useKeys";
 import { useModels } from "@/hooks/useModels";
 import { AUTO_MODEL, PROVIDERS, resolveModel } from "@/lib/models";
 import { routeModel } from "@/lib/router";
+import AgentPicker from "./AgentPicker";
 import AssetPicker from "./AssetPicker";
 import AttachmentBar from "./AttachmentBar";
 import FocusChips from "./FocusChips";
@@ -19,6 +20,9 @@ export default function SearchBar({
   onModelChange,
   focus,
   onFocusChange,
+  agents = [],
+  agentId = null,
+  onAgentChange,
   attachments = [],
   onAttachmentsChange,
   assetIds = [],
@@ -32,6 +36,7 @@ export default function SearchBar({
   const routed = auto ? routeModel(models, keyMap, focus) : null;
   const model = routed?.model ?? resolveModel(models, modelId);
   const hasKey = auto ? !!routed : keys.some((k) => k.provider === model.provider);
+  const activeAgent = agents.find((item) => item.id === agentId) ?? null;
 
   const submit = () => {
     const text = value.trim();
@@ -54,7 +59,7 @@ export default function SearchBar({
               submit();
             }
           }}
-          placeholder="Ask anything, or paste a link…"
+          placeholder={activeAgent ? `Message ${activeAgent.name}…` : "Message any model or agent…"}
           className="scrollbar-slim max-h-40 w-full resize-none bg-transparent px-3 py-2.5 text-[15px] leading-relaxed outline-none placeholder:text-muted-foreground/70"
         />
         <div className="flex flex-wrap items-center justify-between gap-2 px-1 pb-0.5 pt-1">
@@ -67,6 +72,9 @@ export default function SearchBar({
               keys={keyMap}
               focus={focus}
             />
+            {onAgentChange ? (
+              <AgentPicker agents={agents} agentId={agentId} onChange={onAgentChange} />
+            ) : null}
             <FocusChips focus={focus} onChange={onFocusChange} />
             {onAssetIdsChange ? <AssetPicker assetIds={assetIds} onChange={onAssetIdsChange} /> : null}
           </div>
@@ -77,7 +85,7 @@ export default function SearchBar({
               className="size-9 rounded-xl"
               onClick={submit}
               disabled={busy || !value.trim()}
-              aria-label="Ask"
+              aria-label="Send message"
             >
               {busy ? <Loader2 className="size-4 animate-spin" /> : <ArrowUp className="size-4" />}
             </Button>

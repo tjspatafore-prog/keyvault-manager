@@ -1,11 +1,12 @@
 import { Link } from "@tanstack/react-router";
 import { Bot, MessageSquare, Pencil, Play, Trash2, Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { FOCUS_MODES, resolveModel } from "@/lib/models";
+import { FOCUS_MODES, MODE_LABEL, resolveModel } from "@/lib/models";
 
 export default function AgentCard({ agent, models, onEdit, onDelete, canEdit = true }) {
   const model = resolveModel(models, agent.model_id ?? "");
-  const focus = FOCUS_MODES.find((mode) => mode.id === (agent.focus_mode ?? "web"));
+  const focusId = agent.focus_mode === "writing" ? "chat" : (agent.focus_mode ?? "chat");
+  const focus = FOCUS_MODES.find((mode) => mode.id === focusId);
 
   return (
     <div className="flex flex-col rounded-xl border border-border bg-card/60 p-4 transition hover:border-primary/30">
@@ -19,7 +20,7 @@ export default function AgentCard({ agent, models, onEdit, onDelete, canEdit = t
             {agent.visibility === "team" ? (
               <span className="rounded border border-primary/40 px-1 text-primary">Team</span>
             ) : null}
-            {model.name} · {focus?.label ?? "Web"}
+            {model.name} · {focus?.label ?? MODE_LABEL[focusId] ?? "Chat"}
           </p>
         </div>
         <Bot className="size-4 shrink-0 text-muted-foreground" />
