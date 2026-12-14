@@ -101,7 +101,7 @@ export const Route = createFileRoute("/api/auth/google/callback")({
 
         const headers = new Headers();
         headers.set("Location", `${origin}${safePath(stored.returnTo)}`);
-        headers.append("Set-Cookie", sessionCookieHeader(user.id, request));
+        headers.append("Set-Cookie", sessionCookieHeader(user, request));
         headers.append("Set-Cookie", clearOauthCookie);
 
         return new Response(null, { status: 302, headers });

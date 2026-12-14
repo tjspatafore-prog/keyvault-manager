@@ -1,6 +1,9 @@
 import { createServerFn } from "@tanstack/react-start";
+import { getRequest, setResponseHeader } from "@tanstack/react-start/server";
 import { z } from "zod";
+import { readCookieKeys, writeCookieKeysHeader } from "@/lib/auth.server";
 import { requireUser } from "@/lib/auth-middleware";
+import { getStorageBackend } from "@/lib/db.server";
 import { normalizeModels, PROVIDERS, resolveModel, SEARCH_PROVIDERS } from "@/lib/models";
 import { DEFAULT_DAILY_LIMIT, DEFAULT_RUN_LIMIT, loadBudget } from "@/lib/budget";
 import { PACKS } from "@/lib/starter-packs";
@@ -98,6 +101,16 @@ export const saveKey = createServerFn({ method: "POST" })
     } else {
       await base44.entities.ProviderKey.create({ provider: data.provider, ...patch });
     }
+    if (getStorageBackend() === "memory") {
+      const req = getRequest();
+      const nextMap = { ...readCookieKeys(req, context.user.id) };
+      nextMap[data.provider] = {
+        api_key: apiKey,
+        last_four: patch.last_four,
+        updated_date: new Date().toISOString(),
+      };
+      setResponseHeader("Set-Cookie", writeCookieKeysHeader(req, context.user.id, nextMap));
+    }
     return { ok: true };
   });
 
@@ -108,6 +121,12 @@ export const deleteKey = createServerFn({ method: "POST" })
     const base44 = context.getBase44();
     const existing = await base44.entities.ProviderKey.filter({ provider: data.provider });
     if (existing.length) await base44.entities.ProviderKey.delete(existing[0].id);
+    if (getStorageBackend() === "memory") {
+      const req = getRequest();
+      const nextMap = { ...readCookieKeys(req, context.user.id) };
+      delete nextMap[data.provider];
+      setResponseHeader("Set-Cookie", writeCookieKeysHeader(req, context.user.id, nextMap));
+    }
     return { ok: true };
   });
 

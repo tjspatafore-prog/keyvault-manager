@@ -1,12 +1,15 @@
 import { createMiddleware } from "@tanstack/react-start";
 import { getRequest, setResponseStatus } from "@tanstack/react-start/server";
-import { getSessionUser } from "@/lib/auth.server";
-import { createDataClient } from "@/lib/db.server";
+import { getSessionUser, readCookieKeys } from "@/lib/auth.server";
+import { createDataClient, getStorageBackend, syncMemoryKeys } from "@/lib/db.server";
 
 async function attachClient(next, request = getRequest()) {
   let userPromise;
   const getSessionUserOnce = () => (userPromise ??= getSessionUser(request));
   const user = await getSessionUserOnce();
+  if (user && getStorageBackend() === "memory") {
+    syncMemoryKeys(user.id, readCookieKeys(request, user.id));
+  }
   const client = createDataClient(user);
 
   return next({

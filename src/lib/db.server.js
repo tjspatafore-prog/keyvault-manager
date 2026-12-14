@@ -426,6 +426,47 @@ function createEntityProxy(user, service) {
   );
 }
 
+export function syncMemoryKeys(userId, keyMap = {}) {
+  if (getStorageBackend() !== "memory" || !userId || !keyMap || typeof keyMap !== "object") return;
+  const store = getMemoryStore().records;
+  if (!store.has("ProviderKey")) store.set("ProviderKey", new Map());
+  const bucket = store.get("ProviderKey");
+
+  const existingByProvider = new Map();
+  for (const row of bucket.values()) {
+    if (row.created_by_id === userId && row.data?.provider) {
+      existingByProvider.set(row.data.provider, row);
+    }
+  }
+
+  for (const [provider, entry] of Object.entries(keyMap)) {
+    if (!entry?.api_key) continue;
+    const existing = existingByProvider.get(provider);
+    if (existing) {
+      if (existing.data?.api_key !== entry.api_key) {
+        existing.data.api_key = entry.api_key;
+        existing.data.last_four = entry.last_four ?? entry.api_key.slice(-4);
+        existing.updated_date = entry.updated_date ?? new Date().toISOString();
+      }
+      continue;
+    }
+    const now = entry.updated_date ?? new Date().toISOString();
+    const id = crypto.randomUUID();
+    bucket.set(id, {
+      id,
+      created_by_id: userId,
+      visibility: "private",
+      data: {
+        provider,
+        api_key: entry.api_key,
+        last_four: entry.last_four ?? entry.api_key.slice(-4),
+      },
+      created_date: now,
+      updated_date: now,
+    });
+  }
+}
+
 export function createDataClient(user = null) {
   return {
     auth: {

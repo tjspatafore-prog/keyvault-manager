@@ -36,7 +36,7 @@ export const Route = createFileRoute("/api/auth/register")({
 
         return Response.json(
           { user },
-          { headers: { "Set-Cookie": sessionCookieHeader(user.id, request) } },
+          { headers: { "Set-Cookie": sessionCookieHeader(user, request) } },
         );
       },
     },
