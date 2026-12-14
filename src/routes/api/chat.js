@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { requireUserRoute } from "@/lib/auth-middleware";
 import { AUTO_MODEL, FILE_PROVIDERS, normalizeModels, PROVIDERS, resolveModel, swarmModels } from "@/lib/models";
-import { buildPrompt, buildSynthesisPrompt, buildWorkerPrompt, splitFollowUps } from "@/lib/prompt.server";
+import { buildDeepQueriesPrompt, buildPrompt, buildSynthesisPrompt, buildWorkerPrompt, splitFollowUps } from "@/lib/prompt.server";
 import { streamModel } from "@/lib/providers.server";
 import { loadAttachments } from "@/lib/attachments.server";
 import { readPages, searchWeb } from "@/lib/search.server";
@@ -49,7 +49,7 @@ export const Route = createFileRoute("/api/chat")({
         const models = normalizeModels(asList(catalogPage)[0]?.models ?? []);
 
         const keys = await resolveKeys(base44);
-        if (!Object.keys(keys).length) {
+        if (!Object.keys(keys).some((p) => PROVIDERS[p])) {
           return Response.json(
             { error: "Add a provider key in settings — or ask an admin for a team key — then ask again." },
             { status: 400 },
@@ -241,6 +241,15 @@ export const Route = createFileRoute("/api/chat")({
                 }
               }
 
+              // Token accounting for this run: real counts where providers report them.
+              const usage = { input: 0, output: 0 };
+              let totalCost = 0;
+              const addUsage = (next) => {
+                usage.input += next?.input ?? 0;
+                usage.output += next?.output ?? 0;
+              };
+              const searchKeys = { tavily: keys.tavily, brave: keys.brave };
+
               let sources = [];
               if (focusMode !== "writing") {
                 const deep = focusMode === "deep";
@@ -251,13 +260,47 @@ export const Route = createFileRoute("/api/chat")({
                 });
 
                 const searchQuery = shield ? shield.mask(query) : query;
-                const queries = deep
-                  ? [searchQuery, `${searchQuery} latest data and statistics`, `${searchQuery} expert analysis criticism`]
-                  : [searchQuery];
-                const found = unique((await Promise.all(queries.map((q) => searchWeb(q, focusMode)))).flat());
+                let queries = [searchQuery];
+                if (deep) {
+                  let planned = [];
+                  try {
+                    const planner = routeModel(models, keys, "writing")?.model ?? model;
+                    const planPrompt = buildDeepQueriesPrompt(searchQuery);
+                    const pUsage = { input: 0, output: 0 };
+                    const planRaw = await streamModel({
+                      provider: planner.provider,
+                      apiKey: keys[planner.provider],
+                      apiModel: planner.apiModel,
+                      system: planPrompt.system,
+                      turns: [{ role: "user", content: planPrompt.user }],
+                      onDelta: () => {},
+                      onUsage: (next) => {
+                        pUsage.input += next?.input ?? 0;
+                        pUsage.output += next?.output ?? 0;
+                      },
+                    });
+                    const pIn = pUsage.input || Math.ceil(planPrompt.user.length / 4);
+                    const pOut = pUsage.output || Math.max(1, Math.round(planRaw.length / 4));
+                    usage.input += pIn;
+                    usage.output += pOut;
+                    totalCost += costOf(planner, pIn, pOut);
+                    planned = planRaw
+                      .split("\n")
+                      .map((line) => line.replace(/^[\s\-*\d.)"']+/, "").replace(/["']+$/, "").trim())
+                      .filter((line) => line.length > 3)
+                      .slice(0, 4);
+                  } catch {
+                    planned = [];
+                  }
+                  queries =
+                    planned.length >= 2
+                      ? planned.map((q) => (shield ? shield.mask(q) : q))
+                      : [searchQuery, `${searchQuery} latest data and statistics`, `${searchQuery} expert analysis criticism`];
+                }
+                const found = unique((await Promise.all(queries.map((q) => searchWeb(q, focusMode, searchKeys)))).flat());
 
                 if (found.length) {
-                  const take = deep ? 8 : 4;
+                  const take = deep ? 10 : 4;
                   send("step", { text: `Reading ${Math.min(found.length, take)} of ${found.length} sources` });
                   sources = await readPages(found, take);
                 } else {
@@ -291,13 +334,6 @@ export const Route = createFileRoute("/api/chat")({
               }
               const turns = [...safeHistory, { role: "user", content: userContent, files }];
 
-              // Token accounting for this run: real counts where providers report them.
-              const usage = { input: 0, output: 0 };
-              const addUsage = (next) => {
-                usage.input += next?.input ?? 0;
-                usage.output += next?.output ?? 0;
-              };
-
               let raw;
               let answeredBy = model;
               if (focusMode === "swarm") {
@@ -310,6 +346,7 @@ export const Route = createFileRoute("/api/chat")({
                 const settled = await Promise.all(
                   team.map(async (member) => {
                     try {
+                      const wUsage = { input: 0, output: 0 };
                       const answer = await streamModel({
                         provider: member.provider,
                         apiKey: keys[member.provider],
@@ -319,8 +356,16 @@ export const Route = createFileRoute("/api/chat")({
                           FILE_PROVIDERS.includes(member.provider) ? turn : { ...turn, files: [] },
                         ),
                         onDelta: () => {},
-                        onUsage: addUsage,
+                        onUsage: (next) => {
+                          wUsage.input += next?.input ?? 0;
+                          wUsage.output += next?.output ?? 0;
+                        },
                       });
+                      const wIn = wUsage.input || Math.ceil(userContent.length / 4);
+                      const wOut = wUsage.output || Math.max(1, Math.round(answer.length / 4));
+                      usage.input += wIn;
+                      usage.output += wOut;
+                      totalCost += costOf(member, wIn, wOut);
                       send("step", { text: `${member.name} finished` });
                       return { label: member.name, answer };
                     } catch {
@@ -334,6 +379,18 @@ export const Route = createFileRoute("/api/chat")({
 
                 send("step", { text: `Merging ${answers.length} answers with ${model.name}` });
                 const synth = buildSynthesisPrompt({ sources, answers });
+                const rawSynthContent = [
+                  projectBlock,
+                  assetBlock,
+                  attachBlock,
+                  synth.sourceBlock,
+                  synth.answersBlock,
+                  `QUESTION: ${query}`,
+                ]
+                  .filter(Boolean)
+                  .join("\n\n---\n\n");
+                const synthContent = shield ? shield.mask(rawSynthContent) : rawSynthContent;
+                const sUsage = { input: 0, output: 0 };
                 const merged = await streamWithFailover({
                   models,
                   keys,
@@ -343,20 +400,27 @@ export const Route = createFileRoute("/api/chat")({
                     ...safeHistory,
                     {
                       role: "user",
-                      content: [projectBlock, attachBlock, synth.sourceBlock, synth.answersBlock, `QUESTION: ${query}`]
-                        .filter(Boolean)
-                        .join("\n\n---\n\n"),
+                      content: synthContent,
                       files,
                     },
                   ],
                   onDelta: shield ? () => {} : (delta) => send("delta", { delta }),
-                  onUsage: addUsage,
+                  onUsage: (next) => {
+                    sUsage.input += next?.input ?? 0;
+                    sUsage.output += next?.output ?? 0;
+                  },
                   onNotice: (text) => send("step", { text }),
                 });
                 raw = merged.text;
                 answeredBy = merged.model;
+                const sIn = sUsage.input || Math.ceil(synthContent.length / 4);
+                const sOut = sUsage.output || Math.max(1, Math.round(raw.length / 4));
+                usage.input += sIn;
+                usage.output += sOut;
+                totalCost += costOf(answeredBy, sIn, sOut);
               } else {
                 send("step", { text: `Writing the answer with ${model.name}` });
+                const mUsage = { input: 0, output: 0 };
                 const run = await streamWithFailover({
                   models,
                   keys,
@@ -364,11 +428,19 @@ export const Route = createFileRoute("/api/chat")({
                   system,
                   turns,
                   onDelta: shield ? () => {} : (delta) => send("delta", { delta }),
-                  onUsage: addUsage,
+                  onUsage: (next) => {
+                    mUsage.input += next?.input ?? 0;
+                    mUsage.output += next?.output ?? 0;
+                  },
                   onNotice: (text) => send("step", { text }),
                 });
                 raw = run.text;
                 answeredBy = run.model;
+                const mIn = mUsage.input || runEstimate.inputTokens;
+                const mOut = mUsage.output || Math.max(1, Math.round(raw.length / 4));
+                usage.input += mIn;
+                usage.output += mOut;
+                totalCost += costOf(answeredBy, mIn, mOut);
               }
 
               const { text, followUps } = splitFollowUps(raw);
@@ -376,7 +448,7 @@ export const Route = createFileRoute("/api/chat")({
               const finalFollowUps = shield ? followUps.map((item) => shield.restore(item)) : followUps;
               const tokensIn = usage.input || runEstimate.inputTokens;
               const tokensOut = usage.output || Math.max(1, Math.round(finalText.length / 4));
-              const cost = costOf(answeredBy, tokensIn, tokensOut);
+              const cost = totalCost;
               const saved = await base44.entities.Message.create({
                 thread_id: thread.id,
                 role: "assistant",
@@ -407,6 +479,7 @@ export const Route = createFileRoute("/api/chat")({
                 label: query.slice(0, 120),
                 inputTokens: tokensIn,
                 outputTokens: tokensOut,
+                cost,
               });
 
               send("done", {

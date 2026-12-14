@@ -1,14 +1,14 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth-middleware";
-import { normalizeModels, PROVIDERS, resolveModel } from "@/lib/models";
+import { normalizeModels, PROVIDERS, resolveModel, SEARCH_PROVIDERS } from "@/lib/models";
 import { DEFAULT_DAILY_LIMIT, DEFAULT_RUN_LIMIT, loadBudget } from "@/lib/budget";
 import { PACKS } from "@/lib/starter-packs";
 import { chunkText } from "@/lib/knowledge";
 import { scoreOf, snippetOf, termsOf } from "@/lib/find";
 import { syncVisibility, teamKeySummary } from "@/lib/team.server";
 
-const PROVIDER_IDS = Object.keys(PROVIDERS);
+const ALL_KEY_PROVIDERS = [...Object.keys(PROVIDERS), ...Object.keys(SEARCH_PROVIDERS)];
 
 const asList = (result) => (Array.isArray(result) ? result : (result?.items ?? []));
 
@@ -45,7 +45,7 @@ export const saveTeamKey = createServerFn({ method: "POST" })
   .middleware([requireUser])
   .validator(
     z.object({
-      provider: z.enum(PROVIDER_IDS),
+      provider: z.enum(ALL_KEY_PROVIDERS),
       label: z.string().trim().max(60).optional(),
       api_key: z.string().trim().min(12).max(400),
       member_access: z.enum(["usage", "none"]).optional(),
@@ -87,7 +87,7 @@ export const deleteTeamKey = createServerFn({ method: "POST" })
 
 export const saveKey = createServerFn({ method: "POST" })
   .middleware([requireUser])
-  .validator(z.object({ provider: z.enum(PROVIDER_IDS), api_key: z.string().trim().min(12).max(400) }))
+  .validator(z.object({ provider: z.enum(ALL_KEY_PROVIDERS), api_key: z.string().trim().min(12).max(400) }))
   .handler(async ({ data, context }) => {
     const base44 = context.getBase44();
     const apiKey = data.api_key.trim();
@@ -103,7 +103,7 @@ export const saveKey = createServerFn({ method: "POST" })
 
 export const deleteKey = createServerFn({ method: "POST" })
   .middleware([requireUser])
-  .validator(z.object({ provider: z.enum(PROVIDER_IDS) }))
+  .validator(z.object({ provider: z.enum(ALL_KEY_PROVIDERS) }))
   .handler(async ({ data, context }) => {
     const base44 = context.getBase44();
     const existing = await base44.entities.ProviderKey.filter({ provider: data.provider });
@@ -484,11 +484,21 @@ const PROVIDER_TESTS = {
     url: () => "https://openrouter.ai/api/v1/models",
     headers: (key) => ({ Authorization: `Bearer ${key}` }),
   },
+  tavily: {
+    method: "POST",
+    url: () => "https://api.tavily.com/search",
+    headers: () => ({ "Content-Type": "application/json" }),
+    body: (key) => JSON.stringify({ api_key: key, query: "test", max_results: 1, search_depth: "basic" }),
+  },
+  brave: {
+    url: () => "https://api.search.brave.com/res/v1/web/search?q=test&count=1",
+    headers: (key) => ({ "X-Subscription-Token": key, Accept: "application/json" }),
+  },
 };
 
 export const testProviderKey = createServerFn({ method: "POST" })
   .middleware([requireUser])
-  .validator(z.object({ provider: z.enum(PROVIDER_IDS) }))
+  .validator(z.object({ provider: z.enum(ALL_KEY_PROVIDERS) }))
   .handler(async ({ data, context }) => {
     const base44 = context.getBase44();
     const saved = asList(await base44.entities.ProviderKey.filter({ provider: data.provider }, { limit: 1 }))[0];
@@ -497,7 +507,9 @@ export const testProviderKey = createServerFn({ method: "POST" })
     const target = PROVIDER_TESTS[data.provider];
     const started = Date.now();
     const response = await fetch(target.url(saved.api_key), {
+      method: target.method ?? "GET",
       headers: target.headers(saved.api_key),
+      ...(target.body ? { body: target.body(saved.api_key) } : {}),
       signal: AbortSignal.timeout(12000),
     }).catch(() => null);
     const latency = Date.now() - started;

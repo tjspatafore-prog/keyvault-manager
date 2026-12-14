@@ -9,14 +9,14 @@ import { cn } from "@/lib/utils";
 
 const MODES = {
   local: {
-    label: "Local-only workspace",
+    label: "Local-only preference (coming soon)",
     icon: HardDrive,
-    body: "Chats, files and memory stay in this browser. Nothing but the prompt reaches a provider, and nothing syncs to another device.",
+    body: "Saves your preference for on-device browser storage. Until IndexedDB local storage ships, chats, files and memory remain stored in your account.",
   },
   synced: {
     label: "Synced workspace",
     icon: ShieldCheck,
-    body: "The workspace lives in your account so it follows you across devices. Encryption with your own passphrase arrives with projects.",
+    body: "Stored in your account so it follows you across devices. Client-side passphrase encryption is planned on the roadmap.",
   },
 };
 

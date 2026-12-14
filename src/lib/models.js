@@ -8,6 +8,11 @@ export const PROVIDERS = {
   openrouter: { label: "OpenRouter", keyHint: "sk-or-…", docs: "https://openrouter.ai/keys", dot: "bg-fuchsia-400" },
 };
 
+export const SEARCH_PROVIDERS = {
+  tavily: { label: "Tavily Search", keyHint: "tvly-…", docs: "https://app.tavily.com/home", dot: "bg-cyan-400" },
+  brave: { label: "Brave Search", keyHint: "BSA…", docs: "https://api.search.brave.com/app/keys", dot: "bg-orange-500" },
+};
+
 // Providers whose chat API accepts images and PDFs directly.
 export const FILE_PROVIDERS = ["anthropic", "openai", "google"];
 
@@ -20,7 +25,7 @@ export const MODELS = [
   { id: "gemini-2.5-pro", name: "Gemini 2.5 Pro", provider: "google", apiModel: "gemini-2.5-pro", tag: "Deep", note: "Longer reasoning, big context", inputPrice: 1.25, outputPrice: 10 },
   { id: "claude-sonnet-4", name: "Claude Sonnet 4", provider: "anthropic", apiModel: "claude-sonnet-4-20250514", tag: "Balanced", note: "Best all-round writing", inputPrice: 3, outputPrice: 15 },
   { id: "claude-3-7-sonnet", name: "Claude 3.7 Sonnet", provider: "anthropic", apiModel: "claude-3-7-sonnet-latest", note: "Careful, structured analysis", inputPrice: 3, outputPrice: 15 },
-  { id: "claude-opus-5-5", name: "Claude Opus 5.5", provider: "anthropic", apiModel: "claude-opus-5-5", tag: "Deep", note: "Anthropic's strongest reasoning", inputPrice: 4, outputPrice: 20 },
+  { id: "claude-opus-4", name: "Claude Opus 4", provider: "anthropic", apiModel: "claude-opus-4-20250514", tag: "Deep", note: "Anthropic's strongest reasoning", inputPrice: 15, outputPrice: 75 },
   { id: "gpt-4.1", name: "GPT-4.1", provider: "openai", apiModel: "gpt-4.1", tag: "Balanced", note: "Strong instruction following", inputPrice: 2, outputPrice: 8 },
   { id: "gpt-4.1-mini", name: "GPT-4.1 mini", provider: "openai", apiModel: "gpt-4.1-mini", tag: "Fast", note: "Low cost, still capable", inputPrice: 0.4, outputPrice: 1.6 },
   { id: "gpt-4o", name: "GPT-4o", provider: "openai", apiModel: "gpt-4o", note: "Proven general purpose", inputPrice: 2.5, outputPrice: 10 },

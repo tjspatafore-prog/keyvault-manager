@@ -105,11 +105,72 @@ async function ddgLite(query) {
   }
 }
 
-export async function searchWeb(query, mode = "web") {
+async function tavilySearch(query, apiKey, deep = false) {
+  try {
+    const res = await fetch("https://api.tavily.com/search", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        api_key: apiKey,
+        query,
+        search_depth: deep ? "advanced" : "basic",
+        max_results: 7,
+      }),
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!res.ok) return [];
+    const data = await res.json().catch(() => null);
+    return (data?.results ?? [])
+      .filter((item) => item?.url && item?.title)
+      .map((item) => ({
+        title: item.title,
+        url: item.url,
+        domain: domainOf(item.url),
+        snippet: String(item.content ?? "").slice(0, 320),
+        ...(item.raw_content || item.content
+          ? { content: String(item.raw_content || item.content).slice(0, 3500) }
+          : {}),
+      }));
+  } catch {
+    return [];
+  }
+}
+
+async function braveSearch(query, apiKey) {
+  try {
+    const res = await fetch(`https://api.search.brave.com/res/v1/web/search?q=${encodeURIComponent(query)}&count=7`, {
+      headers: { "X-Subscription-Token": apiKey, Accept: "application/json" },
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!res.ok) return [];
+    const data = await res.json().catch(() => null);
+    return (data?.web?.results ?? [])
+      .filter((item) => item?.url && item?.title)
+      .map((item) => ({
+        title: item.title,
+        url: item.url,
+        domain: domainOf(item.url),
+        snippet: String(item.description ?? "").slice(0, 320),
+      }));
+  } catch {
+    return [];
+  }
+}
+
+export async function searchWeb(query, mode = "web", searchKeys = {}) {
   const scoped =
     mode === "academic"
       ? `${query} (site:arxiv.org OR site:nih.gov OR site:nature.com OR site:pubmed.ncbi.nlm.nih.gov OR filetype:pdf)`
       : query;
+
+  if (searchKeys?.tavily) {
+    const tavily = await tavilySearch(scoped, searchKeys.tavily, mode === "deep");
+    if (tavily.length) return tavily.slice(0, 7);
+  }
+  if (searchKeys?.brave) {
+    const brave = await braveSearch(scoped, searchKeys.brave);
+    if (brave.length) return brave.slice(0, 7);
+  }
 
   let results = await ddgPost(scoped);
   if (!results.length) results = await ddgLite(scoped);
@@ -144,6 +205,9 @@ export async function readPages(sources, limit = 4) {
         const type = res.headers.get("content-type") ?? "";
         if (!type.includes("html") && !type.includes("text")) return source;
         const text = htmlToText(await res.text());
+        if (source.content && source.content.length >= 400 && text.length < source.content.length) {
+          return source;
+        }
         return { ...source, content: text.slice(0, 3500) };
       } catch {
         return source;

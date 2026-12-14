@@ -1,8 +1,9 @@
 import { Link } from "@tanstack/react-router";
+import { PROVIDERS } from "@/lib/models";
 import { cn } from "@/lib/utils";
 
 export default function KeyStatusPill({ keys = [], className }) {
-  const count = keys.length;
+  const count = keys.filter((key) => PROVIDERS[key.provider]).length;
   return (
     <Link
       to="/settings"

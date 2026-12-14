@@ -10,7 +10,10 @@
         "anthropic",
         "grok",
         "kimi",
-        "qwen"
+        "qwen",
+        "openrouter",
+        "tavily",
+        "brave"
       ],
       "enumColors": [
         "blue",
@@ -18,7 +21,10 @@
         "orange",
         "gray",
         "purple",
-        "yellow"
+        "yellow",
+        "pink",
+        "cyan",
+        "red"
       ]
     },
     "api_key": {

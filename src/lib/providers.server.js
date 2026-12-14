@@ -96,10 +96,14 @@ export async function streamModel({ provider, apiKey, apiModel, system, turns, o
     };
     // Thinking is always on for the current Claude models, and thinking tokens count
     // against this budget, so it also has to leave room for the answer itself.
+    const systemPayload =
+      system && system.length >= 2000
+        ? [{ type: "text", text: system, cache_control: { type: "ephemeral" } }]
+        : system;
     payload = {
       model: apiModel,
       stream: true,
-      system,
+      system: systemPayload,
       messages: turns.map((turn) => ({ role: turn.role, content: anthropicContent(turn) })),
     };
   } else if (provider === "google") {
@@ -131,7 +135,13 @@ export async function streamModel({ provider, apiKey, apiModel, system, turns, o
   } else {
     url = COMPATIBLE[provider];
     if (!url) throw new Error(`No endpoint configured for ${provider}.`);
-    headers = { ...headers, Authorization: `Bearer ${apiKey}` };
+    headers = {
+      ...headers,
+      Authorization: `Bearer ${apiKey}`,
+      ...(provider === "openrouter"
+        ? { "HTTP-Referer": "https://keyvault-manager.base44.app", "X-Title": "BYOK KeyVault" }
+        : {}),
+    };
     payload = {
       model: apiModel,
       stream: true,
@@ -184,7 +194,13 @@ export async function streamModel({ provider, apiKey, apiModel, system, turns, o
     let delta = "";
     if (provider === "anthropic") {
       if (json.type === "content_block_delta") delta = json.delta?.text ?? "";
-      if (json.type === "message_start") usage.input = json.message?.usage?.input_tokens ?? usage.input;
+      if (json.type === "message_start" && json.message?.usage) {
+        const u = json.message.usage;
+        usage.input =
+          (u.input_tokens ?? 0) +
+          (u.cache_creation_input_tokens ?? 0) +
+          (u.cache_read_input_tokens ?? 0);
+      }
       if (json.type === "message_delta" && json.usage?.output_tokens) usage.output = json.usage.output_tokens;
       if (json.type === "error") throw new Error(friendlyError(provider, 400, json.error?.message ?? ""));
     } else if (provider === "google") {

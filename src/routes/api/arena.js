@@ -4,6 +4,7 @@ import { normalizeModels, PROVIDERS, resolveModel } from "@/lib/models";
 import { streamModel } from "@/lib/providers.server";
 import { costOf, estimateRun } from "@/lib/cost";
 import { budgetBlock, loadBudget, logUsage } from "@/lib/budget";
+import { createShield } from "@/lib/redact";
 import { resolveKeys } from "@/lib/team.server";
 
 const asList = (result) => (Array.isArray(result) ? result : (result?.items ?? []));
@@ -57,23 +58,30 @@ export const Route = createFileRoute("/api/arena")({
         const blocked = budgetBlock(estimate, await loadBudget(base44));
         if (blocked) return Response.json({ error: blocked }, { status: 400 });
 
+        const workspaceRecord = asList(
+          await base44.entities.WorkspaceSetting.list({ limit: 1 }).catch(() => []),
+        )[0];
+        const shield = workspaceRecord?.redaction ? createShield(workspaceRecord.redaction_terms ?? []) : null;
+        const safePrompt = shield ? shield.mask(prompt) : prompt;
+
         const run = async (model) => {
           const started = Date.now();
           const usage = { input: 0, output: 0 };
-          const text = await streamModel({
+          const rawText = await streamModel({
             provider: model.provider,
             apiKey: keys[model.provider],
             apiModel: model.apiModel,
             system: ARENA_SYSTEM,
-            turns: [{ role: "user", content: prompt }],
+            turns: [{ role: "user", content: safePrompt }],
             onDelta: () => {},
             onUsage: (next) => {
               usage.input += next?.input ?? 0;
               usage.output += next?.output ?? 0;
             },
           });
+          const text = shield ? shield.restore(rawText) : rawText;
 
-          const tokensIn = usage.input || Math.ceil(prompt.length / 4);
+          const tokensIn = usage.input || Math.ceil(safePrompt.length / 4);
           const tokensOut = usage.output || Math.max(1, Math.round(text.length / 4));
           const cost = costOf(model, tokensIn, tokensOut);
           await logUsage(base44, {

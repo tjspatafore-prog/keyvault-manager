@@ -43,12 +43,15 @@ export function budgetBlock(estimate, budget) {
 }
 
 /** Records what a finished run roughly cost, so the daily total stays honest. */
-export async function logUsage(base44, { model, mode, label, inputTokens, outputTokens, outputChars }) {
+export async function logUsage(base44, { model, mode, label, inputTokens, outputTokens, outputChars, cost: explicitCost }) {
   const tokensOut =
     typeof outputTokens === "number" ? outputTokens : Math.max(1, Math.round((outputChars ?? 0) / 4));
   const inPrice = typeof model?.inputPrice === "number" ? model.inputPrice : 0;
   const outPrice = typeof model?.outputPrice === "number" ? model.outputPrice : 0;
-  const cost = (inputTokens / 1_000_000) * inPrice + (tokensOut / 1_000_000) * outPrice;
+  const cost =
+    typeof explicitCost === "number" && Number.isFinite(explicitCost)
+      ? explicitCost
+      : (inputTokens / 1_000_000) * inPrice + (tokensOut / 1_000_000) * outPrice;
 
   await base44.entities.UsageLog.create({
     model_id: model?.id ?? "",

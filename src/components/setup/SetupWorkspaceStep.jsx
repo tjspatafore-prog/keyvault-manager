@@ -13,14 +13,14 @@ const MODES = [
   {
     id: "local",
     icon: HardDrive,
-    label: "Local-only",
-    body: "Chats and files stay in this browser. Nothing syncs to another device.",
+    label: "Local-only (coming soon)",
+    body: "Records your preference for on-device browser storage. Chats and files currently still save to your account until local storage ships.",
   },
   {
     id: "synced",
     icon: ShieldCheck,
     label: "Synced",
-    body: "The workspace follows you across devices, encrypted with your passphrase once projects ship.",
+    body: "Stored in your account so it follows you across devices. Client-side passphrase encryption is planned on the roadmap.",
   },
 ];
 

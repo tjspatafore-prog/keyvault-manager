@@ -13,7 +13,7 @@ import SharedLinksCard from "@/components/settings/SharedLinksCard";
 import BackupCard from "@/components/settings/BackupCard";
 import { useKeys } from "@/hooks/useKeys";
 import { deleteKey, saveKey, testProviderKey } from "@/lib/server-fns";
-import { PROVIDERS } from "@/lib/models";
+import { PROVIDERS, SEARCH_PROVIDERS } from "@/lib/models";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authed/settings")({
@@ -44,6 +44,25 @@ function SettingsPage() {
               loading={isLoading}
             />
           ))}
+        </div>
+
+        <div className="mt-8">
+          <h2 className="font-display text-lg font-semibold tracking-tight">Web search keys (optional)</h2>
+          <p className="mt-1 text-[13px] leading-relaxed text-muted-foreground">
+            Add a Tavily or Brave Search key to replace free DuckDuckGo scraping for more reliable Web &amp; Deep
+            Research results.
+          </p>
+          <div className="mt-4 space-y-3">
+            {Object.entries(SEARCH_PROVIDERS).map(([id, provider]) => (
+              <KeyRow
+                key={id}
+                id={id}
+                provider={provider}
+                saved={keys.find((key) => key.provider === id && key.scope !== "team")}
+                loading={isLoading}
+              />
+            ))}
+          </div>
         </div>
 
         <WorkspaceCard />

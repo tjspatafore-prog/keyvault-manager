@@ -7,6 +7,7 @@ import { readPages, searchWeb } from "@/lib/search.server";
 import { estimateRun } from "@/lib/cost";
 import { budgetBlock, loadBudget, logUsage } from "@/lib/budget";
 import { buildSkillBlock, skillIds } from "@/lib/skills";
+import { createShield } from "@/lib/redact";
 import { resolveKeys } from "@/lib/team.server";
 
 const asList = (result) => (Array.isArray(result) ? result : (result?.items ?? []));
@@ -61,6 +62,12 @@ export const Route = createFileRoute("/api/agent-run")({
         if (blocked) return Response.json({ error: blocked }, { status: 400 });
 
         const focusMode = agent.focus_mode ?? "web";
+        const workspaceRecord = asList(
+          await base44.entities.WorkspaceSetting.list({ limit: 1 }).catch(() => []),
+        )[0];
+        const shield = workspaceRecord?.redaction ? createShield(workspaceRecord.redaction_terms ?? []) : null;
+        const safeTask = shield ? shield.mask(task) : task;
+        const searchKeys = { tavily: keys.tavily, brave: keys.brave };
         const encoder = new TextEncoder();
         let deliverableId = null;
 
@@ -96,7 +103,7 @@ export const Route = createFileRoute("/api/agent-run")({
               deliverableId = deliverable.id;
 
               await note("Planning the task");
-              const planPrompt = buildPlanPrompt({ agent: agentForPrompt, task });
+              const planPrompt = buildPlanPrompt({ agent: agentForPrompt, task: safeTask });
               const planRaw = await streamModel({
                 provider: model.provider,
                 apiKey: keys[model.provider],
@@ -111,12 +118,12 @@ export const Route = createFileRoute("/api/agent-run")({
                 .map((line) => line.replace(/^[\s\-*\d.)]+/, "").trim())
                 .filter((line) => line.length > 3)
                 .slice(0, 3);
-              const queries = plan.length ? plan : [task];
+              const queries = (plan.length ? plan : [safeTask]).map((q) => (shield ? shield.mask(q) : q));
 
               let sources = [];
               if (focusMode !== "writing") {
                 await note(`Researching ${queries.length} angle${queries.length === 1 ? "" : "s"}`);
-                const found = (await Promise.all(queries.map((query) => searchWeb(query, focusMode)))).flat();
+                const found = (await Promise.all(queries.map((query) => searchWeb(query, focusMode, searchKeys)))).flat();
                 const seen = new Set();
                 const unique = found.filter((item) => {
                   if (!item?.url || seen.has(item.url)) return false;
@@ -137,16 +144,22 @@ export const Route = createFileRoute("/api/agent-run")({
               }
 
               await note("Writing the deliverable");
-              const prompt = buildDeliverablePrompt({ agent: agentForPrompt, task, plan: queries, sources });
-              const content = await streamModel({
+              const prompt = buildDeliverablePrompt({ agent: agentForPrompt, task: safeTask, plan: queries, sources });
+              const safeUserBlock = shield ? shield.mask(prompt.userBlock) : prompt.userBlock;
+              if (shield && shield.total()) {
+                await note(`Shield masked ${shield.total()} identifier${shield.total() === 1 ? "" : "s"} before sending`);
+              }
+              const rawContent = await streamModel({
                 provider: model.provider,
                 apiKey: keys[model.provider],
                 apiModel: model.apiModel,
                 system: prompt.system,
-                turns: [{ role: "user", content: prompt.userBlock }],
-                onDelta: (delta) => send("delta", { delta }),
+                turns: [{ role: "user", content: safeUserBlock }],
+                onDelta: shield ? () => {} : (delta) => send("delta", { delta }),
                 onUsage: addUsage,
               });
+              const content = shield ? shield.restore(rawContent) : rawContent;
+              if (shield && content) send("delta", { delta: content });
 
               const title = (content.match(/^#\s+(.+)$/m)?.[1] ?? task).slice(0, 120);
               await base44.entities.Deliverable.update(deliverable.id, {

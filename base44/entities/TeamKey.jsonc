@@ -11,7 +11,9 @@
         "grok",
         "kimi",
         "qwen",
-        "openrouter"
+        "openrouter",
+        "tavily",
+        "brave"
       ],
       "enumColors": [
         "blue",
@@ -20,7 +22,9 @@
         "gray",
         "purple",
         "yellow",
-        "pink"
+        "pink",
+        "cyan",
+        "red"
       ]
     },
     "label": {

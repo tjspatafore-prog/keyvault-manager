@@ -86,6 +86,16 @@ export function buildSynthesisPrompt({ sources, answers }) {
   return { system, sourceBlock: sourceBlockFor(sources, withSources), answersBlock };
 }
 
+/** Plans 3-4 distinct search queries for Deep Research. */
+export function buildDeepQueriesPrompt(query) {
+  const system = [
+    "You are a research planner breaking a question into web searches.",
+    "Reply with 3 to 4 distinct, focused web search queries (one per line), covering core facts, recent data/statistics, and counterarguments or limitations.",
+    "No numbering, no bullets, no quotes around lines, no commentary.",
+  ].join("\n\n");
+  return { system, user: `QUESTION: ${query}` };
+}
+
 /** The three search angles an autonomous agent plans before it works. */
 export function buildPlanPrompt({ agent, task }) {
   const system = [
