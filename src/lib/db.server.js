@@ -322,9 +322,12 @@ function createEntityRepo(entity, user, service) {
       if (!service && !user) {
         throw Object.assign(new Error("Unauthorized"), { status: 401 });
       }
+      const requestedId =
+        typeof payload.id === "string" && /^[a-zA-Z0-9_-]{8,64}$/.test(payload.id) ? payload.id : null;
+      const canUseRequestedId = requestedId ? !(await fetchByIdRaw(requestedId)) : false;
       const now = new Date().toISOString();
       const row = {
-        id: crypto.randomUUID(),
+        id: canUseRequestedId ? requestedId : crypto.randomUUID(),
         created_by_id: user?.id ?? null,
         visibility: payload.visibility === "team" ? "team" : "private",
         data: stripReserved(payload),

@@ -36,6 +36,19 @@ export const Route = createFileRoute("/api/chat")({
         const query = String(body.query ?? "").trim().slice(0, 24000);
         const modelId = String(body.modelId ?? "");
         const threadId = body.threadId ? String(body.threadId) : null;
+        const threadTitle = String(body.threadTitle ?? "").trim().slice(0, 70);
+        const clientHistory = Array.isArray(body.clientHistory)
+          ? body.clientHistory
+              .filter(
+                (msg) =>
+                  msg &&
+                  (msg.role === "user" || msg.role === "assistant") &&
+                  typeof msg.content === "string" &&
+                  msg.content.trim(),
+              )
+              .slice(-16)
+              .map((msg) => ({ role: msg.role, content: msg.content.slice(0, 12000) }))
+          : [];
         const agentId = body.agentId ? String(body.agentId) : null;
         const projectId = body.projectId ? String(body.projectId) : null;
         const assetIds = Array.isArray(body.assetIds)
@@ -73,6 +86,9 @@ export const Route = createFileRoute("/api/chat")({
             history = asList(result)
               .slice(-16)
               .map((message) => ({ role: message.role, content: message.content }));
+            if (!history.length && clientHistory.length) history = clientHistory;
+          } else if (clientHistory.length) {
+            history = clientHistory;
           }
         }
 
@@ -153,7 +169,8 @@ export const Route = createFileRoute("/api/chat")({
             try {
               if (!thread) {
                 thread = await base44.entities.Thread.create({
-                  title: query.slice(0, 70),
+                  ...(threadId ? { id: threadId } : {}),
+                  title: threadTitle || query.slice(0, 70),
                   preview: query.slice(0, 140),
                   model_id: model.id,
                   focus_mode: focusMode,
@@ -163,7 +180,7 @@ export const Route = createFileRoute("/api/chat")({
                   ...(project ? { project_id: project.id } : {}),
                 });
               }
-              await base44.entities.Message.create({
+              const userMsg = await base44.entities.Message.create({
                 thread_id: thread.id,
                 role: "user",
                 content: query,
@@ -488,15 +505,31 @@ export const Route = createFileRoute("/api/chat")({
                 cost,
               });
 
+              const updatedThread = {
+                id: thread.id,
+                title: thread.title,
+                preview: finalText.slice(0, 140),
+                model_id: model.id,
+                focus_mode: focusMode,
+                auto_route: wantsAuto,
+                agent_id: agent?.id ?? thread.agent_id ?? null,
+                project_id: project?.id ?? thread.project_id ?? null,
+                created_date: thread.created_date,
+                updated_date: new Date().toISOString(),
+              };
+
               send("done", {
                 text: finalText,
                 followUps: finalFollowUps,
                 threadId: thread.id,
+                userMessageId: userMsg.id,
                 messageId: saved.id,
+                model_id: answeredBy.id,
                 model_name: answeredBy.name,
                 tokens: { in: tokensIn, out: tokensOut },
                 cost,
                 routingReason,
+                thread: updatedThread,
               });
             } catch (error) {
               send("error", { message: error?.message || "Something went wrong. Try again." });

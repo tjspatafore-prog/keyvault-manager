@@ -11,20 +11,31 @@ import { useAsk } from "@/hooks/useAsk";
 import { useModels } from "@/hooks/useModels";
 import { branchThread, getThread, saveAsset } from "@/lib/server-fns";
 import { AUTO_MODEL, DEFAULT_FOCUS, MODE_LABEL, resolveModel } from "@/lib/models";
+import { getCachedThread, saveCachedThread } from "@/lib/thread-cache";
 
 export const Route = createFileRoute("/_authed/search/$threadId")({
   ssr: false,
   loader: async ({ params }) => {
-    const data = await getThread({ data: { id: params.threadId } });
-    if (!data) throw notFound();
-    return data;
+    const remote = await getThread({ data: { id: params.threadId } }).catch(() => null);
+    if (remote) {
+      saveCachedThread(remote.thread, remote.messages, remote.parent_title);
+      return remote;
+    }
+    const cached = getCachedThread(params.threadId);
+    if (cached) return cached;
+    throw notFound();
   },
   head: ({ loaderData }) => ({ meta: [{ title: loaderData?.thread?.title ?? "Chat · BYOK" }] }),
   component: ThreadPage,
 });
 
 function ThreadPage() {
-  const { thread, messages: saved, parent_title: parentTitle } = Route.useLoaderData();
+  const data = Route.useLoaderData();
+  return <ThreadView key={data.thread.id} data={data} />;
+}
+
+function ThreadView({ data }) {
+  const { thread, messages: saved, parent_title: parentTitle } = data;
   const navigate = useNavigate();
   const [query, setQuery] = useState("");
   const [pickedModel, setPickedModel] = useState(null);
@@ -36,6 +47,7 @@ function ThreadPage() {
   const { messages, steps, streaming, error, ask } = useAsk({
     threadId: thread.id,
     initialMessages: saved,
+    threadMeta: { ...thread, parent_title: parentTitle },
   });
   const queryClient = useQueryClient();
   const { models } = useModels();
@@ -79,8 +91,33 @@ function ThreadPage() {
       const { id } = await branchThread({ data: { thread_id: thread.id, message_id: message.id } });
       queryClient.invalidateQueries({ queryKey: ["threads"] });
       navigate({ to: "/search/$threadId", params: { threadId: id } });
-    } catch (err) {
-      toast.error(err?.message || "Could not branch this thread.");
+    } catch {
+      const index = messages.findIndex((item) => item.id === message.id);
+      if (index === -1) {
+        toast.error("Could not branch this thread.");
+        return;
+      }
+      const branchId = crypto.randomUUID();
+      const kept = messages.slice(0, index + 1);
+      saveCachedThread(
+        {
+          id: branchId,
+          title: `${thread.title} · branch`.slice(0, 90),
+          preview: thread.preview ?? "",
+          model_id: thread.model_id,
+          focus_mode: thread.focus_mode,
+          auto_route: thread.auto_route ?? false,
+          message_count: kept.length,
+          parent_thread_id: thread.id,
+          ...(thread.agent_id ? { agent_id: thread.agent_id } : {}),
+          ...(thread.project_id ? { project_id: thread.project_id } : {}),
+          updated_date: new Date().toISOString(),
+        },
+        kept,
+        thread.title,
+      );
+      queryClient.invalidateQueries({ queryKey: ["threads"] });
+      navigate({ to: "/search/$threadId", params: { threadId: branchId } });
     }
   };
 

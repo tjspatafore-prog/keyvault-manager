@@ -3,10 +3,12 @@ import {
   BarChart3,
   Bot,
   Brain,
+  ChevronDown,
   Compass,
   FolderKanban,
   Heart,
   Layers,
+  LayoutGrid,
   LogOut,
   Plus,
   Search,
@@ -19,16 +21,61 @@ import {
 } from "lucide-react";
 import { formatDistanceToNowStrict } from "date-fns";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/lib/AuthContext";
 import { useKeys } from "@/hooks/useKeys";
 import KeyStatusPill from "./KeyStatusPill";
+
+const MENU_GROUPS = [
+  {
+    label: "Workspace",
+    items: [
+      { to: "/agents", label: "Agents", icon: Bot },
+      { to: "/projects", label: "Projects", icon: FolderKanban },
+      { to: "/memory", label: "Memory", icon: Brain },
+      { to: "/skills", label: "Skills", icon: Sparkles },
+      { to: "/studio", label: "Studio", icon: Layers },
+    ],
+  },
+  {
+    label: "Tools",
+    items: [
+      { to: "/arena", label: "Arena", icon: Swords },
+      { to: "/find", label: "Find", icon: Search },
+      { to: "/import", label: "Import", icon: Upload },
+      { to: "/usage", label: "Usage", icon: BarChart3 },
+    ],
+  },
+  {
+    label: "Settings & More",
+    items: [
+      { to: "/team", label: "Team", icon: Users },
+      { to: "/roadmap", label: "Roadmap", icon: Compass },
+      { to: "/donate", label: "Support", icon: Heart },
+      { to: "/settings", label: "API keys & settings", icon: Settings2 },
+    ],
+  },
+];
+
+const ALL_MENU_ITEMS = MENU_GROUPS.flatMap((group) => group.items);
 
 export default function ThreadRail({ threads = [], loading, onDelete, onNavigate, onOpenCommand }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const navigate = useNavigate();
   const { user, logout } = useAuth();
   const { keys } = useKeys();
+
+  const activeMenuItem = ALL_MENU_ITEMS.find(
+    (item) => pathname === item.to || pathname.startsWith(`${item.to}/`),
+  );
 
   const handleDelete = async (thread) => {
     await onDelete?.(thread.id);
@@ -44,7 +91,9 @@ export default function ThreadRail({ threads = [], loading, onDelete, onNavigate
           </span>
           <span className="leading-tight">
             <span className="block font-display text-[13px] font-semibold tracking-tight">BYOK</span>
-            <span className="block font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground">Chat & Agents</span>
+            <span className="block font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground">
+              Chat & Agents
+            </span>
           </span>
         </Link>
         <Button asChild size="sm" className="mt-4 w-full justify-start gap-2 rounded-lg font-medium">
@@ -72,7 +121,7 @@ export default function ThreadRail({ threads = [], loading, onDelete, onNavigate
           Chats
         </p>
         <div className="scrollbar-slim min-h-0 flex-1 overflow-y-auto pb-2">
-          {loading ? (
+          {loading && threads.length === 0 ? (
             <div className="space-y-1 px-1">
               {[0, 1, 2].map((i) => (
                 <div key={i} className="h-11 animate-pulse rounded-lg bg-card/60" />
@@ -80,7 +129,7 @@ export default function ThreadRail({ threads = [], loading, onDelete, onNavigate
             </div>
           ) : threads.length === 0 ? (
             <p className="px-2 py-6 text-[12px] leading-relaxed text-muted-foreground">
-              No searches yet. Your questions will show up here.
+              No chats yet. Your conversations will show up here.
             </p>
           ) : (
             threads.map((thread) => {
@@ -123,110 +172,57 @@ export default function ThreadRail({ threads = [], loading, onDelete, onNavigate
 
       <div className="space-y-2 border-t border-border p-2.5">
         <KeyStatusPill keys={keys} className="w-full" />
-        <Link
-          to="/projects"
-          onClick={onNavigate}
-          className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-[12.5px] text-muted-foreground transition hover:bg-accent hover:text-foreground"
-        >
-          <FolderKanban className="size-4" />
-          Projects
-        </Link>
-        <Link
-          to="/memory"
-          onClick={onNavigate}
-          className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-[12.5px] text-muted-foreground transition hover:bg-accent hover:text-foreground"
-        >
-          <Brain className="size-4" />
-          Memory
-        </Link>
-        <Link
-          to="/agents"
-          onClick={onNavigate}
-          className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-[12.5px] text-muted-foreground transition hover:bg-accent hover:text-foreground"
-        >
-          <Bot className="size-4" />
-          Agents
-        </Link>
-        <Link
-          to="/skills"
-          onClick={onNavigate}
-          className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-[12.5px] text-muted-foreground transition hover:bg-accent hover:text-foreground"
-        >
-          <Sparkles className="size-4" />
-          Skills
-        </Link>
-        <Link
-          to="/arena"
-          onClick={onNavigate}
-          className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-[12.5px] text-muted-foreground transition hover:bg-accent hover:text-foreground"
-        >
-          <Swords className="size-4" />
-          Arena
-        </Link>
-        <Link
-          to="/studio"
-          onClick={onNavigate}
-          className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-[12.5px] text-muted-foreground transition hover:bg-accent hover:text-foreground"
-        >
-          <Layers className="size-4" />
-          Studio
-        </Link>
-        <Link
-          to="/find"
-          onClick={onNavigate}
-          className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-[12.5px] text-muted-foreground transition hover:bg-accent hover:text-foreground"
-        >
-          <Search className="size-4" />
-          Find
-        </Link>
-        <Link
-          to="/team"
-          onClick={onNavigate}
-          className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-[12.5px] text-muted-foreground transition hover:bg-accent hover:text-foreground"
-        >
-          <Users className="size-4" />
-          Team
-        </Link>
-        <Link
-          to="/import"
-          onClick={onNavigate}
-          className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-[12.5px] text-muted-foreground transition hover:bg-accent hover:text-foreground"
-        >
-          <Upload className="size-4" />
-          Import
-        </Link>
-        <Link
-          to="/usage"
-          onClick={onNavigate}
-          className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-[12.5px] text-muted-foreground transition hover:bg-accent hover:text-foreground"
-        >
-          <BarChart3 className="size-4" />
-          Usage
-        </Link>
-        <Link
-          to="/roadmap"
-          onClick={onNavigate}
-          className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-[12.5px] text-muted-foreground transition hover:bg-accent hover:text-foreground"
-        >
-          <Compass className="size-4" />
-          Roadmap
-        </Link>
-        <Link
-          to="/donate"
-          onClick={onNavigate}
-          className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-[12.5px] text-muted-foreground transition hover:bg-accent hover:text-foreground"
-        >
-          <Heart className="size-4" />
-          Support
-        </Link>
-        <Link
-          to="/settings"
-          onClick={onNavigate}
-          className="flex items-center gap-2 rounded-lg px-2.5 py-2 text-[12.5px] text-muted-foreground transition hover:bg-accent hover:text-foreground"
-        >
-          <Settings2 className="size-4" />
-          API keys & settings
-        </Link>
+
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              className="flex w-full items-center justify-between gap-2 rounded-lg border border-border bg-card/60 px-2.5 py-2 text-[12.5px] text-foreground/90 transition hover:border-primary/35 hover:bg-accent"
+            >
+              <span className="flex min-w-0 items-center gap-2">
+                <LayoutGrid className="size-4 shrink-0 text-primary" />
+                <span className="truncate font-medium">
+                  {activeMenuItem ? activeMenuItem.label : "Menu"}
+                </span>
+              </span>
+              <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent
+            side="top"
+            align="start"
+            className="max-h-[70vh] w-[236px] overflow-y-auto p-1"
+          >
+            {MENU_GROUPS.map((group, groupIndex) => (
+              <div key={group.label}>
+                {groupIndex > 0 ? <DropdownMenuSeparator /> : null}
+                <DropdownMenuLabel className="px-2 py-1 font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
+                  {group.label}
+                </DropdownMenuLabel>
+                {group.items.map((item) => {
+                  const Icon = item.icon;
+                  const active = pathname === item.to || pathname.startsWith(`${item.to}/`);
+                  return (
+                    <DropdownMenuItem key={item.to} asChild>
+                      <Link
+                        to={item.to}
+                        onClick={onNavigate}
+                        className={cn(
+                          "flex w-full cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-[12.5px]",
+                          active ? "bg-accent font-medium text-foreground" : "text-muted-foreground",
+                        )}
+                      >
+                        <Icon className="size-4 shrink-0" />
+                        <span className="truncate">{item.label}</span>
+                      </Link>
+                    </DropdownMenuItem>
+                  );
+                })}
+              </div>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+
         <div className="flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5">
           <span className="min-w-0 truncate text-[11px] text-muted-foreground">{user?.email}</span>
           <button
