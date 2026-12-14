@@ -4,14 +4,15 @@ import { z } from "zod";
 import { readCookieKeys, writeCookieKeysHeader } from "@/lib/auth.server";
 import { requireUser } from "@/lib/auth-middleware";
 import { getStorageBackend } from "@/lib/db.server";
-import { normalizeModels, PROVIDERS, resolveModel, SEARCH_PROVIDERS } from "@/lib/models";
+import { getOrRefreshCatalog } from "@/lib/catalog.server";
+import { normalizeModels, PROVIDERS, resolveModel, SEARCH_PROVIDERS, VOICE_PROVIDERS } from "@/lib/models";
 import { DEFAULT_DAILY_LIMIT, DEFAULT_RUN_LIMIT, loadBudget } from "@/lib/budget";
 import { PACKS } from "@/lib/starter-packs";
 import { chunkText } from "@/lib/knowledge";
 import { scoreOf, snippetOf, termsOf } from "@/lib/find";
 import { syncVisibility, teamKeySummary } from "@/lib/team.server";
 
-const ALL_KEY_PROVIDERS = [...Object.keys(PROVIDERS), ...Object.keys(SEARCH_PROVIDERS)];
+const ALL_KEY_PROVIDERS = [...Object.keys(PROVIDERS), ...Object.keys(SEARCH_PROVIDERS), ...Object.keys(VOICE_PROVIDERS)];
 
 const asList = (result) => (Array.isArray(result) ? result : (result?.items ?? []));
 
@@ -343,16 +344,9 @@ export const shareAnswer = createServerFn({ method: "POST" })
     return { slug, expires_at: expiresAt };
   });
 
-export const listModels = createServerFn({ method: "GET" }).handler(async ({ context }) => {
-  const record = asList(
-    await context.getBase44().entities.ModelCatalog.list({ limit: 1 }).catch(() => []),
-  )[0];
-  return {
-    models: normalizeModels(record?.models ?? []),
-    synced_at: record?.synced_at ?? null,
-    note: record?.note ?? null,
-  };
-});
+export const listModels = createServerFn({ method: "GET" }).handler(async ({ context }) =>
+  getOrRefreshCatalog(context.getBase44().asServiceRole),
+);
 
 export const getShared = createServerFn({ method: "GET" })
   .validator(z.object({ slug: z.string().min(4).max(40) }))
@@ -503,6 +497,10 @@ const PROVIDER_TESTS = {
     url: () => "https://openrouter.ai/api/v1/models",
     headers: (key) => ({ Authorization: `Bearer ${key}` }),
   },
+  minimax: {
+    url: () => "https://api.minimax.io/v1/models",
+    headers: (key) => ({ Authorization: `Bearer ${key}` }),
+  },
   tavily: {
     method: "POST",
     url: () => "https://api.tavily.com/search",
@@ -512,6 +510,10 @@ const PROVIDER_TESTS = {
   brave: {
     url: () => "https://api.search.brave.com/res/v1/web/search?q=test&count=1",
     headers: (key) => ({ "X-Subscription-Token": key, Accept: "application/json" }),
+  },
+  deepgram: {
+    url: () => "https://api.deepgram.com/v1/projects",
+    headers: (key) => ({ Authorization: `Token ${key}` }),
   },
 };
 

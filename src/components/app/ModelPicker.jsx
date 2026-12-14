@@ -43,7 +43,7 @@ export default function ModelPicker({ modelId, onChange, models, syncedAt, keys 
           <ChevronDown className="size-3 opacity-60" />
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" side="top" className="max-h-[440px] w-[21rem] overflow-y-auto">
+      <DropdownMenuContent align="start" side="top" className="max-h-[440px] w-[23rem] max-w-[calc(100vw-2rem)] overflow-y-auto">
         <DropdownMenuItem onSelect={() => onChange(AUTO_MODEL)} className="flex items-start gap-2 px-2 py-1.5">
           <Sparkles className="mt-0.5 size-3.5 shrink-0 text-primary" />
           <span className="min-w-0 flex-1">

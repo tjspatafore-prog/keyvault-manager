@@ -6,6 +6,7 @@ const COMPATIBLE = {
   grok: "https://api.x.ai/v1/chat/completions",
   kimi: "https://api.moonshot.ai/v1/chat/completions",
   qwen: "https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions",
+  minimax: "https://api.minimax.io/v1/chat/completions",
 };
 
 function friendlyError(provider, status, body) {

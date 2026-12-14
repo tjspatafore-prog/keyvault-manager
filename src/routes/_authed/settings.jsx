@@ -14,7 +14,7 @@ import BackupCard from "@/components/settings/BackupCard";
 import { useKeys } from "@/hooks/useKeys";
 import { useAuth } from "@/lib/AuthContext";
 import { deleteKey, saveKey, testProviderKey } from "@/lib/server-fns";
-import { PROVIDERS, SEARCH_PROVIDERS } from "@/lib/models";
+import { PROVIDERS, SEARCH_PROVIDERS, VOICE_PROVIDERS } from "@/lib/models";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authed/settings")({
@@ -68,6 +68,24 @@ function SettingsPage() {
           </p>
           <div className="mt-4 space-y-3">
             {Object.entries(SEARCH_PROVIDERS).map(([id, provider]) => (
+              <KeyRow
+                key={id}
+                id={id}
+                provider={provider}
+                saved={keys.find((key) => key.provider === id && key.scope !== "team")}
+                loading={isLoading}
+              />
+            ))}
+          </div>
+        </div>
+
+        <div className="mt-8">
+          <h2 className="font-display text-lg font-semibold tracking-tight">Voice &amp; audio keys (optional)</h2>
+          <p className="mt-1 text-[13px] leading-relaxed text-muted-foreground">
+            Add a Deepgram key to unlock Aura-2 voices for listening to answers aloud and Nova-3 audio transcription.
+          </p>
+          <div className="mt-4 space-y-3">
+            {Object.entries(VOICE_PROVIDERS).map(([id, provider]) => (
               <KeyRow
                 key={id}
                 id={id}

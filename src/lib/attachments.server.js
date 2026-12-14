@@ -22,12 +22,42 @@ export function isReadable(name = "", mime = "") {
   );
 }
 
+async function transcribeWithDeepgram(bytes, mime, deepgramKey) {
+  const res = await fetch("https://api.deepgram.com/v1/listen?model=nova-3&smart_format=true", {
+    method: "POST",
+    headers: {
+      Authorization: `Token ${deepgramKey}`,
+      "Content-Type": mime || "audio/mpeg",
+    },
+    body: bytes,
+    signal: AbortSignal.timeout(45000),
+  });
+  if (!res.ok) return "";
+  const parsed = await res.json().catch(() => null);
+  return String(parsed?.results?.channels?.[0]?.alternatives?.[0]?.transcript ?? "").trim();
+}
+
+async function transcribeWithOpenAI(bytes, name, mime, openaiKey) {
+  const form = new FormData();
+  form.append("model", "whisper-1");
+  form.append("file", new Blob([bytes], { type: mime || "audio/mpeg" }), name);
+  const res = await fetch("https://api.openai.com/v1/audio/transcriptions", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${openaiKey}` },
+    body: form,
+    signal: AbortSignal.timeout(45000),
+  });
+  if (!res.ok) return "";
+  const parsed = await res.json().catch(() => null);
+  return String(parsed?.text ?? "").trim();
+}
+
 /**
  * Turns the caller's uploaded base64 attachments into model input: text files are
- * decoded inline, audio is transcribed via OpenAI Whisper when an OpenAI key is
- * available, and images/PDFs stay binary for providers that read them natively.
+ * decoded inline, audio is transcribed via Deepgram Nova-3 (preferred) or OpenAI
+ * Whisper, and images/PDFs stay binary for providers that read them natively.
  */
-export async function loadAttachments(items = [], { openaiKey = "" } = {}) {
+export async function loadAttachments(items = [], { openaiKey = "", deepgramKey = "" } = {}) {
   const texts = [];
   const files = [];
   const skipped = [];
@@ -56,23 +86,19 @@ export async function loadAttachments(items = [], { openaiKey = "" } = {}) {
     }
 
     if (AUDIO_MIME.test(mime) || AUDIO_EXT.test(name)) {
-      if (!openaiKey) {
-        skipped.push(`${name} (add an OpenAI key to transcribe audio)`);
+      if (!deepgramKey && !openaiKey) {
+        skipped.push(`${name} (add a Deepgram or OpenAI key to transcribe audio)`);
         continue;
       }
       try {
-        const form = new FormData();
-        form.append("model", "whisper-1");
-        form.append("file", new Blob([bytes], { type: mime || "audio/mpeg" }), name);
-        const res = await fetch("https://api.openai.com/v1/audio/transcriptions", {
-          method: "POST",
-          headers: { Authorization: `Bearer ${openaiKey}` },
-          body: form,
-          signal: AbortSignal.timeout(45000),
-        });
-        const parsed = await res.json().catch(() => null);
-        const text = String(parsed?.text ?? "").trim();
-        if (res.ok && text) texts.push({ name: `${name} (transcript)`, text: text.slice(0, TEXT_LIMIT) });
+        let text = "";
+        if (deepgramKey) {
+          text = await transcribeWithDeepgram(bytes, mime, deepgramKey);
+        }
+        if (!text && openaiKey) {
+          text = await transcribeWithOpenAI(bytes, name, mime, openaiKey);
+        }
+        if (text) texts.push({ name: `${name} (transcript)`, text: text.slice(0, TEXT_LIMIT) });
         else skipped.push(`${name} (could not transcribe)`);
       } catch {
         skipped.push(`${name} (could not transcribe)`);
