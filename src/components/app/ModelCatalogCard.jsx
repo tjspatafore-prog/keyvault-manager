@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { getAccessToken } from "@base44/sdk";
 import { Loader2, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -16,12 +15,11 @@ export default function ModelCatalogCard() {
   const refresh = async () => {
     setBusy(true);
     try {
-      const token = getAccessToken();
       const response = await fetch("/api/models/refresh", {
         method: "POST",
+        credentials: "same-origin",
         headers: {
           "Content-Type": "application/json",
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify({ force: true }),
       });

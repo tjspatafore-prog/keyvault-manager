@@ -6,7 +6,7 @@ const AUDIO_MIME = /^audio\/(mpeg|mp3|mp4|m4a|x-m4a|wav|x-wav|wave|webm|ogg|oga|
 const AUDIO_EXT = /\.(mp3|m4a|mpga|mpeg|mp4|wav|webm|ogg|oga|flac)$/i;
 
 export const MAX_FILES = 5;
-const MAX_BYTES = 12 * 1024 * 1024;
+const MAX_BYTES = 3.5 * 1024 * 1024;
 const TEXT_LIMIT = 24000;
 
 /** Text, images, PDFs and audio recordings can be read; office documents cannot (yet). */
@@ -17,31 +17,23 @@ export function isReadable(name = "", mime = "") {
     IMAGE_MIME.test(mime) ||
     AUDIO_MIME.test(mime) ||
     AUDIO_EXT.test(name) ||
-    mime === "application/pdf"
+    mime === "application/pdf" ||
+    /\.pdf$/i.test(name)
   );
 }
 
-function toBase64(bytes) {
-  let binary = "";
-  const chunk = 0x8000;
-  for (let i = 0; i < bytes.length; i += chunk) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
-  }
-  return btoa(binary);
-}
-
 /**
- * Turns the caller's uploaded file references into model input: text files are
- * inlined, audio is transcribed to text, images and PDFs stay binary for the
- * providers that read them natively.
+ * Turns the caller's uploaded base64 attachments into model input: text files are
+ * decoded inline, audio is transcribed via OpenAI Whisper when an OpenAI key is
+ * available, and images/PDFs stay binary for providers that read them natively.
  */
-export async function loadAttachments(base44, items = []) {
+export async function loadAttachments(items = [], { openaiKey = "" } = {}) {
   const texts = [];
   const files = [];
   const skipped = [];
 
   for (const item of items.slice(0, MAX_FILES)) {
-    if (!item?.file_uri) continue;
+    if (!item?.data || typeof item.data !== "string") continue;
     const name = String(item.name ?? "file").slice(0, 120);
     const mime = String(item.mime ?? "");
 
@@ -50,44 +42,52 @@ export async function loadAttachments(base44, items = []) {
       continue;
     }
 
-    // Audio never goes to a model as binary: it is transcribed here, then travels as text.
+    let bytes;
+    try {
+      bytes = new Uint8Array(Buffer.from(item.data, "base64"));
+    } catch {
+      skipped.push(name);
+      continue;
+    }
+
+    if (bytes.length > MAX_BYTES) {
+      skipped.push(`${name} (over 3 MB)`);
+      continue;
+    }
+
     if (AUDIO_MIME.test(mime) || AUDIO_EXT.test(name)) {
+      if (!openaiKey) {
+        skipped.push(`${name} (add an OpenAI key to transcribe audio)`);
+        continue;
+      }
       try {
-        const transcript = await base44.asServiceRole.integrations.Core.TranscribeAudio({
-          audio_url: item.file_uri,
+        const form = new FormData();
+        form.append("model", "whisper-1");
+        form.append("file", new Blob([bytes], { type: mime || "audio/mpeg" }), name);
+        const res = await fetch("https://api.openai.com/v1/audio/transcriptions", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${openaiKey}` },
+          body: form,
+          signal: AbortSignal.timeout(45000),
         });
-        const text = String(transcript ?? "").trim();
-        if (text) texts.push({ name: `${name} (transcript)`, text: text.slice(0, TEXT_LIMIT) });
-        else skipped.push(`${name} (no speech found)`);
+        const parsed = await res.json().catch(() => null);
+        const text = String(parsed?.text ?? "").trim();
+        if (res.ok && text) texts.push({ name: `${name} (transcript)`, text: text.slice(0, TEXT_LIMIT) });
+        else skipped.push(`${name} (could not transcribe)`);
       } catch {
         skipped.push(`${name} (could not transcribe)`);
       }
       continue;
     }
 
-    try {
-      const { signed_url } = await base44.asServiceRole.integrations.Core.CreateFileSignedUrl({
-        file_uri: item.file_uri,
-        expires_in: 300,
-      });
-      const res = await fetch(signed_url);
-      if (!res.ok) throw new Error("unreadable");
-      const bytes = new Uint8Array(await res.arrayBuffer());
-      if (bytes.length > MAX_BYTES) {
-        skipped.push(`${name} (over 12 MB)`);
-        continue;
-      }
-
-      const isImage = IMAGE_MIME.test(mime);
-      if (isImage || mime === "application/pdf") {
-        files.push({ name, mime: isImage ? mime : "application/pdf", data: toBase64(bytes) });
-      } else {
-        const text = new TextDecoder().decode(bytes).slice(0, TEXT_LIMIT);
-        if (text.trim()) texts.push({ name, text });
-        else skipped.push(name);
-      }
-    } catch {
-      skipped.push(name);
+    const isImage = IMAGE_MIME.test(mime);
+    const isPdf = mime === "application/pdf" || /\.pdf$/i.test(name);
+    if (isImage || isPdf) {
+      files.push({ name, mime: isImage ? mime : "application/pdf", data: item.data });
+    } else {
+      const text = new TextDecoder().decode(bytes).slice(0, TEXT_LIMIT);
+      if (text.trim()) texts.push({ name, text });
+      else skipped.push(name);
     }
   }
 

@@ -57,8 +57,8 @@ export const Route = createFileRoute("/api/chat")({
         }
 
         const { texts, files, skipped } = await loadAttachments(
-          base44,
           Array.isArray(body.attachments) ? body.attachments : [],
+          { openaiKey: keys.openai },
         );
 
         let thread = null;

@@ -1,5 +1,4 @@
 import { useCallback, useState } from "react";
-import { getAccessToken } from "@base44/sdk";
 
 /**
  * Runs one agent task against /api/agent-run and keeps its progress in state.
@@ -21,12 +20,11 @@ export function useAgentRun() {
     let ok = false;
 
     try {
-      const token = getAccessToken();
       const response = await fetch("/api/agent-run", {
         method: "POST",
+        credentials: "same-origin",
         headers: {
           "Content-Type": "application/json",
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify({ agentId, task }),
       });

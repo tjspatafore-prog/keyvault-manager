@@ -12,6 +12,7 @@ import RedactionCard from "@/components/settings/RedactionCard";
 import SharedLinksCard from "@/components/settings/SharedLinksCard";
 import BackupCard from "@/components/settings/BackupCard";
 import { useKeys } from "@/hooks/useKeys";
+import { useAuth } from "@/lib/AuthContext";
 import { deleteKey, saveKey, testProviderKey } from "@/lib/server-fns";
 import { PROVIDERS, SEARCH_PROVIDERS } from "@/lib/models";
 import { cn } from "@/lib/utils";
@@ -24,6 +25,7 @@ export const Route = createFileRoute("/_authed/settings")({
 
 function SettingsPage() {
   const { keys, isLoading } = useKeys();
+  const { storageBackend } = useAuth();
 
   return (
     <div className="scrollbar-slim flex-1 overflow-y-auto">
@@ -33,6 +35,18 @@ function SettingsPage() {
           There's no subscription here. Add your own provider key and questions go straight to that provider, billed
           on your account. We only use a key to answer your requests.
         </p>
+
+        {storageBackend === "memory" ? (
+          <div className="mt-5 rounded-xl border border-amber-500/35 bg-amber-500/10 p-4 text-[12.5px] leading-relaxed text-amber-200">
+            <p className="font-medium text-amber-100">Running in temporary in-memory storage</p>
+            <p className="mt-1 text-amber-200/85">
+              Keys, chats, and accounts are held in serverless memory while testing and will reset on cold starts.
+              Connect a Neon or Supabase Postgres database by setting{" "}
+              <code className="rounded bg-black/30 px-1.5 py-0.5 font-mono text-[11px]">DATABASE_URL</code> in Vercel
+              Project Settings → Environment Variables for permanent storage.
+            </p>
+          </div>
+        ) : null}
 
         <div className="mt-8 space-y-3">
           {Object.entries(PROVIDERS).map(([id, provider]) => (

@@ -1,53 +1,72 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { requireUserRoute } from "@/lib/auth-middleware";
-import { normalizeModels, PROVIDERS } from "@/lib/models";
-
-const MODEL_SCHEMA = {
-  type: "object",
-  properties: {
-    models: {
-      type: "array",
-      items: {
-        type: "object",
-        properties: {
-          name: { type: "string", description: "Display name, e.g. Gemini 4 Neon" },
-          provider: { type: "string", enum: Object.keys(PROVIDERS) },
-          api_model: { type: "string", description: "Exact model id the provider's API expects" },
-          tag: { type: "string", description: "One word: Fast, Balanced, Deep, Reasoning or Cheap" },
-          note: { type: "string", description: "At most 8 words on when to pick it" },
-          input_price: { type: "number", description: "USD per 1,000,000 input tokens" },
-          output_price: { type: "number", description: "USD per 1,000,000 output tokens" },
-        },
-        required: ["name", "provider", "api_model", "input_price", "output_price"],
-      },
-    },
-    note: { type: "string", description: "One short sentence on where the prices were checked" },
-  },
-  required: ["models"],
-};
-
-const PROMPT = `You maintain the model catalog for an AI answer engine. Use web search to check each provider's current model list and published pricing today.
-
-Return the current models for these providers only:
-- google (Gemini)
-- openai (GPT)
-- anthropic (Claude)
-- grok (xAI Grok)
-- kimi (Moonshot Kimi)
-- qwen (Alibaba Qwen)
-- openrouter (OpenRouter, an aggregator: use its own ids, formatted "vendor/model")
-
-Rules:
-- For openrouter, api_model must be an OpenRouter slug such as "anthropic/claude-sonnet-4.5", priced as OpenRouter charges for it.
-- Two to five models per provider: the newest flagship first, then the strongest value model, then the cheapest fast one.
-- For anthropic, include the Opus tier and the Sonnet tier; never the Haiku tier.
-- api_model must be the exact model id the provider's API expects (for example "gemini-4-hydrogen", "gpt-6.2-sol", "claude-opus-5-5"), never a display name. Anthropic ids are hyphenated: "claude-fable-5-2", never "claude-fable-5.2".
-- input_price and output_price are USD per 1,000,000 tokens exactly as the provider publishes them. Numbers only, no symbols.
-- Only include a model you can verify exists today with a published price. Never invent a model, an id, or a price. Leave out anything you cannot confirm.
-- tag is a single word. note is at most eight words.
-- The top-level note says, in one short sentence, where you checked the prices.`;
+import { MODELS, normalizeModels } from "@/lib/models";
 
 const DAY = 24 * 60 * 60 * 1000;
+
+const PREFIX_MAP = [
+  { prefix: "google/", provider: "google", tag: "Balanced", limit: 4 },
+  { prefix: "openai/", provider: "openai", tag: "Balanced", limit: 4 },
+  { prefix: "anthropic/", provider: "anthropic", tag: "Balanced", limit: 4 },
+  { prefix: "x-ai/", provider: "grok", tag: "Balanced", limit: 3 },
+  { prefix: "moonshotai/", provider: "kimi", tag: "Long context", limit: 3 },
+  { prefix: "qwen/", provider: "qwen", tag: "Balanced", limit: 3 },
+];
+
+function pricePerMillion(raw) {
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n < 0) return null;
+  return Number((n * 1_000_000).toFixed(4));
+}
+
+function buildCatalogFromOpenRouter(rawModels = []) {
+  const picked = [];
+  const counts = {};
+
+  for (const row of rawModels) {
+    const slug = String(row?.id ?? "");
+    const name = String(row?.name ?? "").replace(/^[^:]+:\s*/, "").trim();
+    const inPrice = pricePerMillion(row?.pricing?.prompt);
+    const outPrice = pricePerMillion(row?.pricing?.completion);
+    if (!slug || !name || inPrice === null || outPrice === null) continue;
+    if (inPrice === 0 && outPrice === 0) continue;
+
+    const match = PREFIX_MAP.find((entry) => slug.startsWith(entry.prefix));
+    if (!match) continue;
+    if (/vision|image|audio|realtime|embed/i.test(slug)) continue;
+
+    counts[match.provider] = (counts[match.provider] ?? 0) + 1;
+    if (counts[match.provider] <= match.limit) {
+      const apiModel = slug.slice(match.prefix.length);
+      picked.push({
+        id: `${match.provider}:${apiModel}`.slice(0, 80),
+        name: name.slice(0, 60),
+        provider: match.provider,
+        api_model: apiModel.slice(0, 90),
+        tag: /flash|mini|nano|fast/i.test(name) ? "Fast" : match.tag,
+        note: "Synced from live OpenRouter model pricing",
+        input_price: inPrice,
+        output_price: outPrice,
+      });
+    }
+  }
+
+  // Always include curated OpenRouter routes alongside direct provider models.
+  for (const item of MODELS.filter((m) => m.provider === "openrouter")) {
+    picked.push({
+      id: item.id,
+      name: item.name,
+      provider: item.provider,
+      api_model: item.apiModel,
+      tag: item.tag,
+      note: item.note,
+      input_price: item.inputPrice,
+      output_price: item.outputPrice,
+    });
+  }
+
+  return picked.slice(0, 40);
+}
 
 export const Route = createFileRoute("/api/models/refresh")({
   server: {
@@ -77,45 +96,17 @@ export const Route = createFileRoute("/api/models/refresh")({
           }
         }
 
-        const raw = await service.integrations.Core.InvokeLLM({
-          prompt: PROMPT,
-          add_context_from_internet: true,
-          model: "gemini_3_8_flash",
-          response_json_schema: MODEL_SCHEMA,
-        });
+        const res = await fetch("https://openrouter.ai/api/v1/models", {
+          signal: AbortSignal.timeout(15000),
+        }).catch(() => null);
+        const json = await res?.json().catch(() => null);
 
-        let parsed = raw;
-        if (typeof raw === "string") {
-          try {
-            parsed = JSON.parse(raw);
-          } catch {
-            parsed = null;
-          }
-        }
-
-        const rows = Array.isArray(parsed?.models) ? parsed.models : [];
-        const seen = new Set();
-        const models = normalizeModels(rows)
-          .filter((model) => {
-            const key = `${model.provider}:${model.apiModel}`;
-            if (seen.has(key)) return false;
-            seen.add(key);
-            return (
-              model.apiModel.length <= 90 &&
-              model.name.length <= 60 &&
-              typeof model.inputPrice === "number" &&
-              typeof model.outputPrice === "number" &&
-              model.inputPrice >= 0 &&
-              model.inputPrice <= 5000 &&
-              model.outputPrice >= 0 &&
-              model.outputPrice <= 5000
-            );
-          })
-          .slice(0, 40);
+        const rows = res?.ok && Array.isArray(json?.data) ? buildCatalogFromOpenRouter(json.data) : [];
+        const models = normalizeModels(rows);
 
         if (!models.length) {
           return Response.json(
-            { error: "No usable models came back. Try refreshing again in a moment." },
+            { error: "Could not load the live model list right now. Try again shortly." },
             { status: 502 },
           );
         }
@@ -132,7 +123,7 @@ export const Route = createFileRoute("/api/models/refresh")({
             output_price: model.outputPrice,
           })),
           synced_at: new Date().toISOString(),
-          note: String(parsed?.note ?? "").slice(0, 240),
+          note: "Synced from OpenRouter public models API",
         };
 
         if (existing) {

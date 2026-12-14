@@ -1,13 +1,10 @@
-import { getAccessToken } from "@base44/sdk";
-
 /** Runs the same prompt through two models and returns both answers. */
 export async function runArena({ prompt, modelA, modelB }) {
-  const token = getAccessToken();
   const response = await fetch("/api/arena", {
     method: "POST",
+    credentials: "same-origin",
     headers: {
       "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
     body: JSON.stringify({ prompt, modelA, modelB }),
   });

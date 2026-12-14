@@ -1,8 +1,14 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { secrets } from "base44:runtime";
 import { validDonationCents } from "@/lib/donations";
 
 const STRIPE_SESSIONS = "https://api.stripe.com/v1/checkout/sessions";
+
+function requestOrigin(request) {
+  const host = request.headers.get("x-forwarded-host") || request.headers.get("host");
+  const proto = request.headers.get("x-forwarded-proto")?.split(",")[0].trim();
+  if (host && proto) return `${proto}://${host}`;
+  return new URL(request.url).origin;
+}
 
 /**
  * Starts a one-off donation checkout. Open to anyone — a donor never needs an account,
@@ -12,11 +18,7 @@ export const Route = createFileRoute("/api/public-routes/donate")({
   server: {
     handlers: {
       POST: async ({ request }) => {
-        const origin = request.headers.get("Base44-Api-Url")?.replace(/\/$/, "");
-        if (!origin) {
-          console.log("donate: missing Base44-Api-Url header");
-          return Response.json({ error: "Checkout isn't available right now." }, { status: 400 });
-        }
+        const origin = requestOrigin(request);
 
         const body = await request.json().catch(() => ({}));
         const amount = validDonationCents(body.amount_cents);
@@ -27,9 +29,8 @@ export const Route = createFileRoute("/api/public-routes/donate")({
           );
         }
 
-        const key = secrets.get("STRIPE_SECRET_KEY");
+        const key = process.env.STRIPE_SECRET_KEY;
         if (!key) {
-          console.log("donate: STRIPE_SECRET_KEY is not set");
           return Response.json({ error: "Donations aren't connected yet." }, { status: 400 });
         }
 
@@ -42,7 +43,6 @@ export const Route = createFileRoute("/api/public-routes/donate")({
         params.set("line_items[0][price_data][product_data][name]", "Donation to KeyVault Manager");
         params.set("success_url", `${origin}/donate?checkout=success`);
         params.set("cancel_url", `${origin}/donate?checkout=cancelled`);
-        params.set("metadata[base44_app_id]", secrets.get("BASE44_APP_ID") ?? "");
         params.set("metadata[donation_cents]", String(amount));
 
         const response = await fetch(STRIPE_SESSIONS, {
@@ -58,7 +58,6 @@ export const Route = createFileRoute("/api/public-routes/donate")({
 
         const session = await response.json().catch(() => ({}));
         if (!response.ok || !session?.url) {
-          console.log("donate: stripe error", response.status, session?.error?.message);
           return Response.json(
             { error: session?.error?.message ?? "Stripe couldn't start the checkout. Try again." },
             { status: 502 },

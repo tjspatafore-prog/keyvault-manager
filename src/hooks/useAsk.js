@@ -1,5 +1,4 @@
 import { useCallback, useRef, useState } from "react";
-import { getAccessToken } from "@base44/sdk";
 
 /**
  * Runs one question against /api/chat and keeps the streamed answer in state.
@@ -36,12 +35,11 @@ export function useAsk({ threadId: initialThreadId = null, initialMessages = [] 
 
     let ok = false;
     try {
-      const token = getAccessToken();
       const response = await fetch("/api/chat", {
         method: "POST",
+        credentials: "same-origin",
         headers: {
           "Content-Type": "application/json",
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify({
           query,
